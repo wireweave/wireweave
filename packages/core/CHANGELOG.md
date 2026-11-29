@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.0.0-beta.38
+
+### Patch Changes
+
+- [#81](https://github.com/wireweave/wireweave/pull/81) [`fb088ca`](https://github.com/wireweave/wireweave/commit/fb088cadc6e36b906956756912de51d657e37893) Thanks [@Seungwoo321](https://github.com/Seungwoo321)! - Keep the shared header visible when navigating to a new board with default focus, without overriding browser history or explicit focus.
+
 ## 4.0.0-beta.37
 
 ### Patch Changes

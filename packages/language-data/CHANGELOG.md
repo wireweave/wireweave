@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.0-beta.33
+
+### Patch Changes
+
+- Updated dependencies [[`fb088ca`](https://github.com/wireweave/wireweave/commit/fb088cadc6e36b906956756912de51d657e37893)]:
+  - @wireweave/core@4.0.0-beta.38
+
 ## 1.6.0-beta.32
 
 ### Patch Changes

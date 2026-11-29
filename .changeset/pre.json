@@ -45,6 +45,7 @@
     "core-v4-current-navigation-projection",
     "core-v4-linked-transitions",
     "core-v4-module-printer",
+    "core-v4-shared-shell-navigation-scroll",
     "core-variant-scope",
     "core-wf-printer",
     "engines-node-floor",
