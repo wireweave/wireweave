@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.12-beta.39
+
+### Patch Changes
+
+- Updated dependencies [[`7429ae9`](https://github.com/wireweave/wireweave/commit/7429ae96d6564d04926e82f61f18633dfb90c848)]:
+  - @wireweave/core@4.0.0-beta.39
+
 ## 1.2.12-beta.38
 
 ### Patch Changes

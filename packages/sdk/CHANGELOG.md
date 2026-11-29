@@ -1,5 +1,14 @@
 # @wireweave/sdk
 
+## 0.2.0-beta.40
+
+### Patch Changes
+
+- Updated dependencies [[`7429ae9`](https://github.com/wireweave/wireweave/commit/7429ae96d6564d04926e82f61f18633dfb90c848)]:
+  - @wireweave/core@4.0.0-beta.39
+  - @wireweave/language-data@1.6.0-beta.34
+  - @wireweave/ux-rules@1.5.0-beta.40
+
 ## 0.2.0-beta.39
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.0.0-beta.39
+
+### Patch Changes
+
+- [#82](https://github.com/wireweave/wireweave/pull/82) [`7429ae9`](https://github.com/wireweave/wireweave/commit/7429ae96d6564d04926e82f61f18633dfb90c848) Thanks [@Seungwoo321](https://github.com/Seungwoo321)! - Allow explicit button IDs on local Page previews so a modal can preview the same controls that the AppBundle linker requires to be addressed. Invalid and duplicate IDs are still rejected.
+
 ## 4.0.0-beta.38
 
 ### Patch Changes
