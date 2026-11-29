@@ -66,3 +66,17 @@ it.each(['800x600', '1280x800'])(
     window.close()
   },
 )
+
+it('renders addressed modal controls without admitting duplicate IDs', () => {
+  const source = fixture('1440x900')
+    .replace('opens=reviewNote', 'id=openReview opens=reviewNote')
+    .replace('action=close', 'id=closeReview action=close')
+  const result = renderLocalPagePreview(source)
+  if (!result.ok) throw Error(result.diagnostic)
+  const original = renderLocalPagePreview(fixture('1440x900'))
+  expect(original).toMatchObject({ ok: true, html: result.html })
+  expect(renderLocalPagePreview(source.replace('id=closeReview', 'id=openReview'))).toEqual({
+    ok: false,
+    diagnostic: 'invalid-target',
+  })
+})

@@ -63,7 +63,7 @@ const fields: Record<string, string[]> = {
   Title: ['content', 'level'],
   Divider: [],
   Modal: ['title', 'id'],
-  Button: ['content', 'opens', 'action', 'disabled', 'variant', 'size'],
+  Button: ['content', 'id', 'opens', 'action', 'disabled', 'variant', 'size'],
   Input: ['label', 'inputType', 'placeholder', 'value', 'disabled', 'readonly', 'required'],
   Textarea: ['label', 'placeholder', 'value', 'rows', 'disabled', 'required'],
 }
@@ -146,6 +146,9 @@ export function renderLocalPagePreview(source: string): LocalPagePreviewResult {
         modalId = n.id
       }
       if (type === 'Button') {
+        // IDs address controls in V4. The standalone fragment validator and
+        // renderer receive only the local interaction after checking the ID.
+        delete n.id
         if (typeof n.opens === 'string' && n.action === undefined && !inModal) {
           targets.push(n.opens)
           if (!n.disabled) opens++
