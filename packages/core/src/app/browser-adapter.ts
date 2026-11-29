@@ -91,8 +91,10 @@ export function browserAdapter(engine: RuntimeEngine, program: RuntimeProgram): 
         wrapper.inert = !visible
         if (!visible && wrapper.parentElement !== storage) storage.append(wrapper)
       }
+      let activeShell: HTMLElement | undefined
       for (const wrapper of root.querySelectorAll<HTMLElement>('[data-wf-shell]')) {
         const visible = !!active?.shell && wrapper.contains(element(active.shell))
+        if (visible) activeShell = wrapper
         wrapper.hidden = !visible
         wrapper.inert = !visible
       }
@@ -261,18 +263,25 @@ export function browserAdapter(engine: RuntimeEngine, program: RuntimeProgram): 
       document.getElementById('wf-runtime-trace')!.textContent = JSON.stringify(state.trace)
       // Reveal the new screen when it owns the default route focus. Preserve
       // browser history scrolling and any explicitly focused destination control.
-      const revealStart =
-        revealRouteStart &&
-        active !== undefined &&
-        projectedScreen !== undefined &&
-        active.id !== projectedScreen &&
-        state.focus === active.id
+      const defaultBoardFocus =
+        active !== undefined && active.id !== projectedScreen && state.focus === active.id
+      const revealStart = revealRouteStart && projectedScreen !== undefined && defaultBoardFocus
       revealRouteStart = false
       projectedScreen = active?.id
+      if (revealStart && activeShell) activeShell.scrollTop = 0
       if (state.focus && state.focus !== projectedFocus) {
         const focus = focusElement(state.focus)
-        if (focus && focus !== document.activeElement && !focus.closest('[hidden],[inert]'))
-          focus.focus({ preventScroll: revealStart })
+        if (focus && focus !== document.activeElement && !focus.closest('[hidden],[inert]')) {
+          let preventScroll = revealStart
+          if (defaultBoardFocus && activeShell) {
+            const box = focus.getBoundingClientRect()
+            const top = activeShell.getBoundingClientRect().top + activeShell.clientTop
+            // A visible board can receive focus without scrolling its shared header away.
+            // If the board is entirely clipped, let native focusing reveal it instead.
+            preventScroll = box.bottom > top && box.top < top + activeShell.clientHeight
+          }
+          focus.focus({ preventScroll })
+        }
       } else if (!state.route && projectedFocus !== null) {
         const heading = routeError.querySelector<HTMLElement>('h1')
         heading?.focus()

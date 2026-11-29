@@ -837,6 +837,40 @@ describe('native executable operations', () => {
     dom.window.close()
   })
 
+  it('reveals the retained shell header on authored board navigation, not browser history', async () => {
+    const artifact = value(
+      renderSite(
+        bundle(
+          app(`
+            layout shell { header { title "Shared review desk" } main { slot; } }
+            ${page('link "Open detail" id=detailLink navigate=detail', 'uses=shell')}
+            page "Detail" id=detail uses=shell { input "Review note" id=note }
+          `),
+        ),
+      ),
+    )
+    const { dom, errors } = browser(artifact)
+    const { document, history } = dom.window
+    const shell = document.querySelector<HTMLElement>('[data-wf-shell]')!
+    const active = () => document.activeElement?.closest<HTMLElement>('[data-wf-screen]')
+    const link = document.querySelector<HTMLAnchorElement>('[data-wf-screen]:not([hidden]) a')!
+    shell.scrollTop = 56
+    link.focus()
+    link.click()
+    expect(shell.scrollTop).toBe(0)
+    expect(active()?.dataset.wfScreen).toBe('#wf/main/detail')
+    shell.scrollTop = 24
+    const back = new Promise<void>((resolve) =>
+      dom.window.addEventListener('hashchange', () => resolve(), { once: true }),
+    )
+    history.back()
+    await back
+    expect(shell.scrollTop).toBe(24)
+    expect(active()?.dataset.wfScreen).toBe('#wf/main/home')
+    expect(errors).toEqual([])
+    dom.window.close()
+  })
+
   it('sets, clears and resets state and rolls back a failed sequence', () => {
     const operation = (id: string, effect: string, after = '[]'): string =>
       `{id=${id},executionClass=executable,effect=${effect},after=${after},onFailure=stop,obligationRefs=[]}`
