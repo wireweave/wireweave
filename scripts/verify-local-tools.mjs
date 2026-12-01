@@ -49,6 +49,89 @@ function doctor() {
   return { node: process.version, cliVersion: version.stdout.trim(), freshness: freshness.stdout }
 }
 
+function verifyBundleCli(run, scratch, evidence, fixture) {
+  const { source, value, moduleSources } = fixture
+  const write = (file, bytes) => writeFileSync(join(scratch, file), bytes)
+  const read = (file) => readFileSync(join(scratch, file), 'utf8')
+  const flags = ['--module-source', 'main=main.wf', '--module-source', 'shared=shared.wf']
+  write('bundle.json', JSON.stringify(value))
+  write('source.wf', source)
+  write('main.wf', `language "4.0.0"\n${moduleSources.main}\n`)
+  write('shared.wf', moduleSources.shared)
+  const missing = { ...value, modules: value.modules.filter(({ id }) => id !== 'shared') }
+  write('missing.json', JSON.stringify(missing))
+  write('invalid.json', '{"modules":')
+  write('unsupported.json', JSON.stringify({ ...value, languageVersion: '5.0.0' }))
+
+  const outputs = [
+    ['compile', 'bundle.html', /<!doctype html>/i],
+    ['export-svg', 'bundle.svg', /data-wireweave-export="wireweave-static-svg-v1"/],
+  ]
+  for (const [command, output, marker] of outputs) {
+    const invoke = (...args) => run(command, ...args, '-o', output)
+    const success = invoke('bundle.json', ...flags)
+    assert.equal(success.status, 0, success.stderr)
+    assert.equal(success.stdout, `Wrote ${output}\n`)
+    assert.equal(success.stderr, '')
+    const original = read(output)
+    assert.match(original, marker)
+    assert.match(original, /Order/)
+
+    const absent = invoke('bundle.json', ...flags.slice(0, 2))
+    const missingImport = invoke('missing.json', ...flags.slice(0, 2))
+    const invalidJson = invoke('invalid.json', ...flags)
+    write('shared.wf', moduleSources.shared.replace('Catalog', 'Changed'))
+    const changed = invoke('bundle.json', ...flags)
+    write('shared.wf', Uint8Array.of(0xff))
+    const invalidUtf8 = invoke('bundle.json', ...flags)
+    const prefix = `${command} failed: `
+    for (const result of [absent, missingImport, changed, invalidUtf8, invalidJson]) {
+      assert.equal(result.status, 2, result.stderr)
+      assert.equal(result.stdout, '')
+      assert.ok(result.stderr.startsWith(prefix), result.stderr)
+    }
+    const diagnostics = (result) => JSON.parse(result.stderr.slice(prefix.length))
+    assert.ok(
+      diagnostics(absent).some(({ messageKey }) => messageKey === 'app.missing-source-bytes'),
+    )
+    assert.ok(diagnostics(missingImport).some(({ code }) => code === 'WW_IMPORT'))
+    assert.ok(
+      diagnostics(changed).some(({ messageKey }) => messageKey === 'app.source-content-mismatch'),
+    )
+    assert.ok(diagnostics(invalidUtf8).some(({ messageKey }) => messageKey === 'cli.invalid-utf8'))
+    assert.ok(
+      diagnostics(invalidJson).some(({ messageKey }) => messageKey === 'cli.invalid-bundle-json'),
+    )
+    const unsupported = invoke('unsupported.json', ...flags)
+    assert.equal(unsupported.status, 4, unsupported.stderr)
+    assert.equal(unsupported.stdout, '')
+    assert.ok(diagnostics(unsupported).some(({ code }) => code === 'WW_UNSUPPORTED_VERSION'))
+    assert.equal(read(output), original)
+    write('shared.wf', moduleSources.shared)
+    const aliasInput = run(command, 'bundle.json', ...flags, '-o', 'shared.wf')
+    assert.equal(aliasInput.status, 1, aliasInput.stderr)
+    assert.equal(aliasInput.stdout, '')
+    assert.equal(read('shared.wf'), moduleSources.shared)
+    const retry = invoke('bundle.json', ...flags)
+    assert.equal(retry.status, 0, retry.stderr)
+    assert.equal(read(output), original)
+    const inline = run(command, 'bundle.json', ...flags)
+    assert.equal(inline.status, 0, inline.stderr)
+    assert.equal(inline.stdout, `${original}\n`)
+    writeFileSync(join(evidence, output), original)
+  }
+  const legacy = run('export-svg', 'source.wf')
+  assert.equal(legacy.status, 0, legacy.stderr)
+  assert.equal(legacy.stdout, `${read('bundle.svg')}\n`)
+  const profile = ['--all-screens', '--width', '800', '--height', '600', '--gap', '17']
+  const configured = run('export-svg', 'bundle.json', ...flags, ...profile)
+  const legacyConfigured = run('export-svg', 'source.wf', ...profile)
+  assert.equal(configured.status, 0, configured.stderr)
+  assert.equal(legacyConfigured.status, 0, legacyConfigured.stderr)
+  assert.equal(configured.stdout, legacyConfigured.stdout)
+  assert.match(configured.stdout, /main\/settings/)
+}
+
 const health = doctor()
 if (command === 'doctor') {
   console.log(JSON.stringify(health, null, 2))
@@ -203,6 +286,12 @@ if (command === 'doctor') {
       )
       report.checks.push(
         'public Core 4 AppBundle compile/digest, linked transitions and authored runtime Home -> Settings -> Home',
+      )
+      const multiModule = corpus.valid.find((item) => item.id === 'imported-shell-component')
+      assert.ok(multiModule, 'Canonical imported-shell-component fixture is required')
+      verifyBundleCli(run, scratch, evidence, multiModule)
+      report.checks.push(
+        'CLI AppBundle HTML/SVG, missing and changed module rejection, UTF-8 rejection, byte-identical retry and single-source SVG',
       )
     }
     report.ok = true
