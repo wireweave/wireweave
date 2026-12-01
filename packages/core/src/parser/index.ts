@@ -4,6 +4,7 @@
  * Provides parse function to convert wireframe DSL to AST
  */
 
+import { validateV4Fragment, type Diagnostic, type FragmentValidationOptions } from '../app/v4'
 import type { WireframeDocument, SourceLocation } from '../ast/types'
 import { parseV4, tryParseV4 } from './v4'
 import type { ParsedDocument, V4ParseOptions, V4ParseResult } from './v4-types'
@@ -219,13 +220,13 @@ function escapeString(str: string): string {
     .replace(/"/g, '\\"')
 }
 
-/**
- * Validate source code without throwing
- *
- * @param source - wireweave source code
- * @returns true if valid, false otherwise
- */
-export function isValid(source: string): boolean {
+type FragmentSourceOptions = FragmentValidationOptions & V4ParseOptions
+
+/** Use canonical fragment semantics when the caller supplies a language version. */
+export function isValid(source: string, options: FragmentSourceOptions): boolean
+export function isValid(source: string): boolean
+export function isValid(source: string, options?: FragmentSourceOptions): boolean {
+  if (options !== undefined) return getErrors(source, options).length === 0
   try {
     parse(source)
     return true
@@ -234,15 +235,16 @@ export function isValid(source: string): boolean {
   }
 }
 
-/**
- * Get syntax errors from source code
- *
- * @param source - wireweave source code
- * @returns Array of error info, empty if valid
- */
-export function getErrors(source: string): ParseErrorInfo[] {
-  const result = tryParse(source)
-  return result.errors
+/** Return syntax diagnostics, or syntax and semantic diagnostics for an explicit V4 input. */
+export function getErrors(source: string, options: FragmentSourceOptions): readonly Diagnostic[]
+export function getErrors(source: string): ParseErrorInfo[]
+export function getErrors(
+  source: string,
+  options?: FragmentSourceOptions,
+): ParseErrorInfo[] | readonly Diagnostic[] {
+  if (options === undefined) return tryParse(source).errors
+  const parsed = tryParseV4(source, options)
+  return parsed.ok ? validateV4Fragment(parsed.value, options).diagnostics : parsed.diagnostics
 }
 
 export {

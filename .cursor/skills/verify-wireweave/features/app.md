@@ -18,6 +18,9 @@ Run `node scripts/verify-local-tools.mjs drive app` after building this develop 
 The same journey runs the built CLI's `validate --mode app`, `compile` and
 `export-svg` commands with
 the `imported-shell-component` AppBundle and explicitly selected module files.
+It also drives V4 fragment validation with an anonymous page, a missing and
+then supplied import, and a reference to an undefined component with and without
+`--strict`.
 It checks that app validation and compilation return the same linker
 diagnostics for a missing import. It checks unchanged output for missing or changed sources,
 then restores the sources and verifies byte-identical output. It also compares

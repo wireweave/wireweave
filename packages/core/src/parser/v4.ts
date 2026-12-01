@@ -260,6 +260,22 @@ function shapeIssue(value: unknown, shape: Shape, path = ''): ShapeIssue | undef
   return undefined
 }
 
+/** Reuse the canonical structural check when inspecting a detached or edited AST. */
+export function requireV4DocumentShape(document: ParsedDocument, fallback: V4SourceSpan): void {
+  const issue = shapeIssue(document, shapes.ParsedDocument)
+  if (issue === undefined) return
+  let value: unknown = document
+  let span = spans.get(document) ?? fallback
+  for (const encoded of issue.path.split('/').slice(1)) {
+    const key = encoded.replace(/~1/g, '/').replace(/~0/g, '~')
+    if (typeof value !== 'object' || value === null) break
+    span = fieldSpans.get(value)?.get(key) ?? spans.get(value) ?? span
+    value = (value as Record<string, unknown>)[key]
+    if (typeof value === 'object' && value !== null) span = spans.get(value) ?? span
+  }
+  failV4('WW_SCHEMA', span, 'parse.invalid-shape', { keyword: issue.keyword }, issue.path, 'schema')
+}
+
 class CanonicalParser {
   private cursor = 0
   private nodes = 0
@@ -494,32 +510,9 @@ class CanonicalParser {
     if (this.token.kind !== 'end') this.syntax('parse.trailing-input')
     this.mark(result, start)
     spans.set(result.app, spans.get(result)!)
-    const issue = shapeIssue(result, shapes.ParsedDocument)
-    if (issue !== undefined) {
-      failV4(
-        'WW_SCHEMA',
-        this.locate(result, issue.path),
-        'parse.invalid-shape',
-        { keyword: issue.keyword },
-        issue.path,
-        'schema',
-      )
-    }
+    requireV4DocumentShape(result, start.span)
     if (explicitModule) explicitModuleDocuments.add(result)
     return result
-  }
-
-  private locate(root: object, path: string): V4SourceSpan {
-    let value: unknown = root
-    let span = spans.get(root) ?? this.token.span
-    for (const encoded of path.split('/').slice(1)) {
-      const key = encoded.replace(/~1/g, '/').replace(/~0/g, '~')
-      if (typeof value !== 'object' || value === null) break
-      span = fieldSpans.get(value)?.get(key) ?? spans.get(value) ?? span
-      value = (value as Record<string, unknown>)[key]
-      if (typeof value === 'object' && value !== null) span = spans.get(value) ?? span
-    }
-    return span
   }
 
   private module(): CanonicalModule {

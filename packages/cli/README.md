@@ -28,9 +28,17 @@ wireweave compile app.json --module-source main=main.wf --module-source shared=s
 wireweave export-svg app.json --module-source main=main.wf --module-source shared=shared.wf -o app.svg
 ```
 
-App validation runs the Core linker and returns its diagnostics on rejection.
-`--strict` selects the same app checks. The V4 fragment validation capability
-is unavailable. Legacy source validation retains its existing behavior.
+App validation runs the Core linker and reports its diagnostics on rejection.
+V4 fragment validation checks static semantics for a source file. A standalone
+fragment may contain anonymous pages or definitions with no app entry. Supply
+required import sources using `--module-source <id=path>`, with paths relative
+to the working directory. Both V4 modes apply the same checks with or without
+`--strict`. Legacy source validation retains its existing behavior.
+
+```sh
+wireweave validate review.wf --language-version 4.0.0 --mode fragment
+wireweave validate review.wf --language-version 4.0.0 --mode fragment --module-source shared=shared.wf
+```
 
 Omit `-o` to write the artifact to stdout. SVG uses the bundle entry by default,
 supports `--all-screens`, and embeds its static manifest. To export a single

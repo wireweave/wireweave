@@ -101,10 +101,38 @@ function verifyBundleCli(run, scratch, evidence, fixture) {
   assert.equal(read('bundle.json'), JSON.stringify(value))
   assert.equal(read('missing.json'), JSON.stringify(missing))
   assert.equal(read('shared.wf'), moduleSources.shared)
-  const fragment = run('validate', 'main.wf', '--language-version', '4.0.0', '--mode', 'fragment')
-  assert.equal(fragment.status, 4, fragment.stderr)
-  assert.equal(fragment.stdout, '')
-  assert.match(fragment.stderr, /V4 fragment validation is unavailable/u)
+  const fragmentMode = ['--language-version', '4.0.0', '--mode', 'fragment']
+  const missingFragmentImport = run('validate', 'main.wf', ...fragmentMode)
+  assert.equal(missingFragmentImport.status, 2, missingFragmentImport.stderr)
+  assert.equal(missingFragmentImport.stdout, '')
+  assert.ok(
+    JSON.parse(missingFragmentImport.stderr.slice('validate failed: '.length)).some(
+      ({ code }) => code === 'WW_IMPORT',
+    ),
+  )
+  const importedFragment = run('validate', 'main.wf', ...fragmentMode, ...flags.slice(2))
+  assert.equal(importedFragment.status, 0, importedFragment.stderr)
+  assert.equal(importedFragment.stdout, 'OK: main.wf\n')
+  const standalone = 'page "Review" { title "Welcome" level=1 }\n'
+  write('fragment.wf', standalone)
+  const fragment = run('validate', 'fragment.wf', ...fragmentMode)
+  assert.equal(fragment.status, 0, fragment.stderr)
+  assert.equal(fragment.stdout, 'OK: fragment.wf\n')
+  assert.equal(fragment.stderr, '')
+  write('bad-fragment.wf', 'page "Review" { use Missing() }\n')
+  const invalidFragment = run('validate', 'bad-fragment.wf', ...fragmentMode)
+  const strictFragment = run('validate', 'bad-fragment.wf', ...fragmentMode, '--strict')
+  assert.equal(invalidFragment.status, 2, invalidFragment.stderr)
+  assert.equal(invalidFragment.stdout, '')
+  assert.ok(
+    JSON.parse(invalidFragment.stderr.slice('validate failed: '.length)).some(
+      ({ code }) => code === 'WW_REFERENCE',
+    ),
+  )
+  assert.equal(strictFragment.status, invalidFragment.status)
+  assert.equal(strictFragment.stdout, invalidFragment.stdout)
+  assert.equal(strictFragment.stderr, invalidFragment.stderr)
+  assert.equal(read('fragment.wf'), standalone)
 
   const outputs = [
     ['compile', 'bundle.html', /<!doctype html>/i],
@@ -532,7 +560,7 @@ if (command === 'doctor') {
       assert.ok(multiModule, 'Canonical imported-shell-component fixture is required')
       verifyBundleCli(run, scratch, evidence, multiModule)
       report.checks.push(
-        'CLI AppBundle validation and linker diagnostics, HTML/SVG, missing and changed module rejection, UTF-8 rejection, byte-identical retry and single-source SVG',
+        'CLI V4 fragment and AppBundle validation with Core diagnostics, HTML/SVG, missing and changed module rejection, UTF-8 rejection, byte-identical retry and single-source SVG',
       )
     }
     report.ok = true

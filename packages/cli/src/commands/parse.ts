@@ -6,6 +6,7 @@ import { tryParseV4, type V4Diagnostic } from '@wireweave/core/parser'
 import { callTool, parseJsonResult, type BuildDispatchOptionsParams } from '../dispatch-config.js'
 import { serializeParseLocations } from './parse-locations.js'
 import { admitParseOutputs, commitParseLocations, writeNewParseOutput } from './parse-output.js'
+import { readV4Bytes } from './v4-source.js'
 
 export interface ParseCommandOptions {
   file: string
@@ -29,24 +30,9 @@ interface ParseToolResult {
   location?: unknown
 }
 
-// Core applies the same whole-source limit before V4 tokenization.
-const V4_SOURCE_BYTE_LIMIT = 64 * 1024 * 1024
-
 const writeLine = (stream: NodeJS.WritableStream, text: string): void => {
   stream.write(text)
   stream.write('\n')
-}
-
-async function readV4Bytes(input: Readable): Promise<Buffer | null> {
-  const chunks: Buffer[] = []
-  let size = 0
-  for await (const chunk of input) {
-    if (!Buffer.isBuffer(chunk)) throw new TypeError('V4 input stream must supply raw bytes')
-    size += chunk.byteLength
-    if (size > V4_SOURCE_BYTE_LIMIT) return null
-    chunks.push(chunk)
-  }
-  return Buffer.concat(chunks, size)
 }
 
 function sourceDiagnostic(
