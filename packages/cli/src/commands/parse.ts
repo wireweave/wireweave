@@ -4,12 +4,16 @@ import type { Readable } from 'node:stream'
 import { TextDecoder } from 'node:util'
 import { tryParseV4, type V4Diagnostic } from '@wireweave/core/parser'
 import { callTool, parseJsonResult, type BuildDispatchOptionsParams } from '../dispatch-config.js'
+import { serializeParseLocations } from './parse-locations.js'
+import { admitParseOutputs, commitParseLocations, writeNewParseOutput } from './parse-output.js'
 
 export interface ParseCommandOptions {
   file: string
   languageVersion?: string
   format?: 'json' | 'summary'
   diagnostics?: string
+  includeLocations?: boolean
+  locationsOutput?: string
   stdin?: Readable
   stdout?: NodeJS.WritableStream
   stderr?: NodeJS.WritableStream
@@ -66,16 +70,21 @@ function sourceDiagnostic(
 
 async function writeDiagnosticFile(file: string, data: string): Promise<void> {
   const parent = await fs.realpath(dirname(file))
-  const staging = await fs.mkdtemp(join(parent, '.wireweave-'))
-  try {
-    const staged = join(staging, 'diagnostics.json')
-    await fs.writeFile(staged, data, { encoding: 'utf8', mode: 0o600 })
-    if ((await fs.readFile(staged, 'utf8')) !== data) throw new Error('staged diagnostics changed')
-    // Admit a new file atomically without replacing another output or an input file.
-    await fs.link(staged, join(parent, basename(file)))
-  } finally {
-    await fs.rm(staging, { recursive: true, force: true })
-  }
+  await writeNewParseOutput(join(parent, basename(file)), Buffer.from(data))
+}
+
+function writeAst(stdout: NodeJS.WritableStream, data: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    stdout.once('error', reject)
+    stdout.write(data, (error) => {
+      if (error) {
+        reject(error)
+        return
+      }
+      stdout.removeListener('error', reject)
+      resolve()
+    })
+  })
 }
 
 async function parseV4Command(
@@ -85,6 +94,7 @@ async function parseV4Command(
   stderr: NodeJS.WritableStream,
 ): Promise<number> {
   const sourceId = opts.file === '-' ? 'stdin' : basename(opts.file)
+  let outputs: Awaited<ReturnType<typeof admitParseOutputs>> | undefined
   const report = async (diagnostics: readonly V4Diagnostic[], exit: number) => {
     const data = JSON.stringify(diagnostics)
     if (opts.diagnostics === undefined) {
@@ -92,13 +102,19 @@ async function parseV4Command(
       return exit
     }
     try {
-      await writeDiagnosticFile(opts.diagnostics, `${data}\n`)
+      if (outputs?.diagnostics !== undefined) {
+        await writeNewParseOutput(outputs.diagnostics, Buffer.from(`${data}\n`), outputs.verify)
+      } else {
+        await writeDiagnosticFile(opts.diagnostics, `${data}\n`)
+      }
       return exit
     } catch (err) {
       if (diagnostics.length) writeLine(stderr, data)
       writeLine(
         stderr,
-        `parse failed: cannot write diagnostics ${opts.diagnostics}: ${formatError(err)}`,
+        outputs
+          ? 'parse failed: cannot write requested diagnostics file'
+          : `parse failed: cannot write diagnostics ${opts.diagnostics}: ${formatError(err)}`,
       )
       return 1
     }
@@ -110,10 +126,28 @@ async function parseV4Command(
   }
   let bytes: Buffer | null
   try {
-    const input = opts.file === '-' ? (opts.stdin ?? process.stdin) : createReadStream(opts.file)
-    bytes = await readV4Bytes(input)
+    const stdin = opts.stdin ?? process.stdin
+    if (opts.locationsOutput !== undefined) {
+      const handle = opts.file === '-' ? undefined : await fs.open(opts.file, 'r')
+      try {
+        const identity = handle
+          ? { path: await fs.realpath(opts.file), stat: await handle.stat({ bigint: true }) }
+          : undefined
+        outputs = await admitParseOutputs(identity, opts.locationsOutput, opts.diagnostics)
+        bytes = await readV4Bytes(handle?.createReadStream({ autoClose: false }) ?? stdin)
+      } finally {
+        await handle?.close()
+      }
+    } else {
+      bytes = await readV4Bytes(opts.file === '-' ? stdin : createReadStream(opts.file))
+    }
   } catch (err) {
-    writeLine(stderr, `parse failed: cannot read ${opts.file}: ${formatError(err)}`)
+    writeLine(
+      stderr,
+      opts.locationsOutput !== undefined
+        ? 'parse failed: cannot read the source or admit distinct output destinations'
+        : `parse failed: cannot read ${opts.file}: ${formatError(err)}`,
+    )
     return 1
   }
   if (bytes === null) {
@@ -135,7 +169,30 @@ async function parseV4Command(
     opts.format === 'summary'
       ? `Language: ${document.languageVersion}\nSchema: ${document.schemaVersion}\nModules: ${document.modules.length}`
       : JSON.stringify(document, null, 2)
-  writeLine(stdout, output)
+  if (outputs) {
+    const ast = `${output}\n`
+    try {
+      const sidecar = serializeParseLocations(document, bytes, ast)
+      if (!(await commitParseLocations(outputs.locations, sidecar, outputs.verify))) {
+        writeLine(
+          stderr,
+          'parse failed: location sidecar destination conflicts with existing contents',
+        )
+        return 1
+      }
+    } catch {
+      writeLine(stderr, 'parse failed: cannot commit location sidecar')
+      return 1
+    }
+    try {
+      await writeAst(stdout, ast)
+    } catch {
+      writeLine(stderr, 'parse failed: cannot write AST to stdout')
+      return 1
+    }
+  } else {
+    writeLine(stdout, output)
+  }
   return 0
 }
 
@@ -143,6 +200,19 @@ export async function parseCommand(opts: ParseCommandOptions): Promise<number> {
   const stdout = opts.stdout ?? process.stdout
   const stderr = opts.stderr ?? process.stderr
   const fsLike = opts.fsLike ?? fs
+  if (opts.includeLocations || opts.locationsOutput !== undefined) {
+    if (!opts.includeLocations || !opts.locationsOutput || opts.locationsOutput === '-') {
+      writeLine(
+        stderr,
+        'parse failed: --include-locations requires --locations-output with a file path, and vice versa',
+      )
+      return 1
+    }
+    if (opts.languageVersion !== '4.0.0' || opts.format === 'summary') {
+      writeLine(stderr, 'parse failed: location sidecars require V4 JSON parsing')
+      return 4
+    }
+  }
   if (opts.languageVersion !== undefined) {
     return parseV4Command(opts, opts.languageVersion, stdout, stderr)
   }

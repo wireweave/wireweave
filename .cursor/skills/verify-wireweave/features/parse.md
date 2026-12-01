@@ -15,6 +15,8 @@ document, or pass `-` to read UTF-8 from stdin. Authored V4 errors return status
 and a JSON diagnostic array on stderr. Use `--diagnostics <path>` to write
 that array to a new file and `--format summary` for a human-readable view.
 The V4 reader applies Core's 64 MiB whole-source ceiling.
+Use `--include-locations --locations-output <path>` with V4 JSON to write the
+[location sidecar](../../../../docs/spec/CLI-PARSE-LOCATIONS.md).
 
 ## Driving it with verify-local-tools
 
@@ -25,6 +27,10 @@ with the public Core parser. It checks file and stdin equivalence with a BOM,
 CRLF and Unicode, rejects malformed UTF-8 and oversized input, and verifies
 the diagnostic file and summary options. Inspect `parsed-v4.json` and
 `commands.json` for those results.
+
+The V4 location check compares the sidecar from file and stdin with the
+unmodified AST, verifies its digests and Core spans, and checks identical
+retry and conflicting destination behavior. Retain `parse-locations.json`.
 
 ## Gotchas
 
