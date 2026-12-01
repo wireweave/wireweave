@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.0.0-beta.40
+
+### Patch Changes
+
+- [#84](https://github.com/wireweave/wireweave/pull/84) [`95237b4`](https://github.com/wireweave/wireweave/commit/95237b446761887bd7ab4330a2921a2d7ad1e5de) Thanks [@Seungwoo321](https://github.com/Seungwoo321)! - Include the parameter declaration location in V4 link diagnostics for invalid arguments to imported components.
+
 ## 4.0.0-beta.39
 
 ### Patch Changes

@@ -29,6 +29,7 @@
     "core-extract-apis",
     "core-helper-bundles",
     "core-import-diagnostic-details",
+    "core-imported-argument-location",
     "core-language-source-resources",
     "core-layout-state",
     "core-local-modal-button-ids",
