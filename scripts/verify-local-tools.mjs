@@ -63,7 +63,43 @@ function doctor() {
     assert.equal(version.stdout, `${cliVersion}\n`, `CLI ${option} must match its package manifest`)
     assert.equal(version.stderr, '')
   }
-  return { node: process.version, cliVersion, freshness: freshness.stdout }
+  const caller = join(root, 'packages/core')
+  const detailed = execute([cli, 'version', '--format', 'json'], caller)
+  assert.equal(detailed.status, 0, detailed.stderr)
+  assert.equal(detailed.stderr, '')
+  const toolchainVersions = JSON.parse(detailed.stdout)
+  const { version: coreVersion } = JSON.parse(readFileSync(join(caller, 'package.json'), 'utf8'))
+  const schema = JSON.parse(readFileSync(join(root, 'docs/spec/schema.json'), 'utf8'))
+  const { languageVersion, schemaVersion } = schema.$defs.ParsedDocument.properties
+  const { runtime } = toolchainVersions
+  assert.match(runtime.digest, /^sha256:[0-9a-f]{64}$/u)
+  assert.deepEqual(toolchainVersions, {
+    cliVersion,
+    coreVersion,
+    languageVersion: languageVersion.const,
+    schemaVersion: schemaVersion.const,
+    runtime: { executionScope: 'standard-1', digest: runtime.digest },
+  })
+  const summary = [
+    `CLI: ${cliVersion}`,
+    `Core: ${coreVersion}`,
+    `Language: ${languageVersion.const}`,
+    `Schema: ${schemaVersion.const}`,
+    'Runtime profile: standard-1',
+    `Runtime digest: ${runtime.digest}`,
+    '',
+  ].join('\n')
+  for (const flags of [[], ['--format', 'summary']]) {
+    const result = execute([cli, 'version', ...flags], caller)
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(result.stdout, summary)
+    assert.equal(result.stderr, '')
+  }
+  const invalid = execute([cli, 'version', '--format', 'yaml'], caller)
+  assert.notEqual(invalid.status, 0)
+  assert.equal(invalid.stdout, '')
+  assert.match(invalid.stderr, /--format/u)
+  return { node: process.version, cliVersion, toolchainVersions, freshness: freshness.stdout }
 }
 
 function verifyBundleCli(run, scratch, evidence, fixture) {
@@ -522,6 +558,14 @@ if (command === 'doctor') {
         artifact.manifest.htmlDigest,
         `sha256:${createHash('sha256').update(artifact.html).digest('hex')}`,
       )
+      const inlineRuntime = artifact.html.match(/<script>([^]*?)<\/script><\/body><\/html>$/u)?.[1]
+      assert.ok(inlineRuntime, 'A compiled app must contain its bundled runtime')
+      assert.deepEqual(report.toolchainVersions.runtime, {
+        executionScope: artifact.manifest.executionScope,
+        digest: `sha256:${createHash('sha256').update(inlineRuntime).digest('hex')}`,
+      })
+      assert.equal(report.toolchainVersions.runtime.digest, artifact.runtimeDigest)
+      report.checks.push('CLI toolchain report matches the compiled app runtime bytes')
       assert.equal(
         unwrap(compileApp(linked)).html,
         artifact.html,

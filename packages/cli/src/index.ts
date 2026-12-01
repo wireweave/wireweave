@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module'
 import { Command, Option } from 'commander'
+import { getToolchainVersions } from '@wireweave/core/spec'
 import { loginCommand } from './commands/login.js'
 import { whoamiCommand } from './commands/whoami.js'
 import { logoutCommand } from './commands/logout.js'
@@ -28,6 +29,31 @@ program
     'Wireweave CLI — auth, parse, validate, render, analyze, diff, validate-ux, and export .wf files',
   )
   .version(version)
+
+program
+  .command('version')
+  .description('Show installed CLI, Core, language, schema and app runtime identities')
+  .addOption(
+    new Option('--format <format>', 'Output format')
+      .choices(['summary', 'json'])
+      .default('summary'),
+  )
+  .action(({ format }: { format: 'summary' | 'json' }) => {
+    const details = getToolchainVersions()
+    if (format === 'json') {
+      process.stdout.write(`${JSON.stringify({ cliVersion: version, ...details })}\n`)
+      return
+    }
+    const lines = [
+      `CLI: ${version}`,
+      `Core: ${details.coreVersion}`,
+      `Language: ${details.languageVersion}`,
+      `Schema: ${details.schemaVersion}`,
+      `Runtime profile: ${details.runtime.executionScope}`,
+      `Runtime digest: ${details.runtime.digest}`,
+    ]
+    process.stdout.write(`${lines.join('\n')}\n`)
+  })
 
 program
   .command('login')
