@@ -14,7 +14,7 @@ npm install --global '@wireweave/cli@<pinned-version>'
 
 The installed executable is `wireweave`. Setup, transports and credentials are defined by the tool contract.
 
-## Compile and export a V4 AppBundle
+## Validate, compile and export a V4 AppBundle
 
 Pass the canonical AppBundle JSON and one `--module-source <id=path>` per
 declared module. Relative paths are resolved from the working directory. The
@@ -23,9 +23,14 @@ bytes against the pinned digests and canonical modules. AppBundle JSON supplies
 no file paths.
 
 ```sh
+wireweave validate app.json --language-version 4.0.0 --mode app --module-source main=main.wf --module-source shared=shared.wf
 wireweave compile app.json --module-source main=main.wf --module-source shared=shared.wf -o app.html
 wireweave export-svg app.json --module-source main=main.wf --module-source shared=shared.wf -o app.svg
 ```
+
+App validation runs the Core linker and returns its diagnostics on rejection.
+`--strict` selects the same app checks. The V4 fragment validation capability
+is unavailable. Legacy source validation retains its existing behavior.
 
 Omit `-o` to write the artifact to stdout. SVG uses the bundle entry by default,
 supports `--all-screens`, and embeds its static manifest. To export a single

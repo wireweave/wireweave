@@ -4,7 +4,7 @@ import { whoamiCommand } from './commands/whoami.js'
 import { logoutCommand } from './commands/logout.js'
 import { renderCommand } from './commands/render.js'
 import { parseCommand, type ParseCommandOptions } from './commands/parse.js'
-import { validateCommand } from './commands/validate.js'
+import { validateCommand, type ValidateCommandOptions } from './commands/validate.js'
 import { listComponentsCommand } from './commands/list-components.js'
 import { analyzeCommand } from './commands/analyze.js'
 import { diffCommand } from './commands/diff.js'
@@ -101,13 +101,25 @@ program
 
 program
   .command('validate')
-  .argument('<file>', 'Path to a .wf or .wireframe file')
+  .argument('<file>', 'Path to a legacy source file or a canonical AppBundle JSON file')
   .option('--strict', 'Reject unknown attributes')
+  .option('--language-version <version>', 'Select Wireweave 4.0.0 app validation')
+  .addOption(new Option('--mode <mode>', 'Validation mode').choices(['fragment', 'app']))
+  .option(
+    '--module-source <id=path>',
+    'Read original bytes from a selected module file',
+    collectModuleSource,
+    [],
+  )
   .description('Validate a wireframe file (local — no network)')
-  .action(async (file: string, opts: { strict?: boolean }) => {
-    const code = await validateCommand({ file, strict: opts.strict === true })
-    process.exit(code)
-  })
+  .action(
+    async (
+      file: string,
+      opts: Pick<ValidateCommandOptions, 'strict' | 'languageVersion' | 'mode' | 'moduleSource'>,
+    ) => {
+      process.exitCode = await validateCommand({ file, ...opts })
+    },
+  )
 
 program
   .command('list-components')

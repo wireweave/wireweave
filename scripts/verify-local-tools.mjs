@@ -74,6 +74,38 @@ function verifyBundleCli(run, scratch, evidence, fixture) {
   write('invalid.json', '{"modules":')
   write('unsupported.json', JSON.stringify({ ...value, languageVersion: '5.0.0' }))
 
+  const mode = ['--language-version', '4.0.0', '--mode', 'app']
+  const validated = run('validate', 'bundle.json', ...mode, ...flags)
+  const strict = run('validate', 'bundle.json', ...mode, ...flags, '--strict')
+  assert.equal(validated.status, 0, validated.stderr)
+  assert.equal(validated.stdout, 'OK: bundle.json\n')
+  assert.equal(validated.stderr, '')
+  assert.equal(strict.status, validated.status)
+  assert.equal(strict.stdout, validated.stdout)
+  assert.equal(strict.stderr, '')
+  const missingImport = ['missing.json', ...flags.slice(0, 2)]
+  const invalid = run('validate', ...missingImport, ...mode)
+  const compileInvalid = run('compile', ...missingImport)
+  assert.equal(invalid.status, 2, invalid.stderr)
+  assert.equal(invalid.stdout, '')
+  assert.match(invalid.stderr, /^validate failed: /u)
+  assert.equal(
+    invalid.stderr.slice('validate failed: '.length),
+    compileInvalid.stderr.slice('compile failed: '.length),
+  )
+  assert.ok(
+    JSON.parse(invalid.stderr.slice('validate failed: '.length)).some(
+      ({ code }) => code === 'WW_IMPORT',
+    ),
+  )
+  assert.equal(read('bundle.json'), JSON.stringify(value))
+  assert.equal(read('missing.json'), JSON.stringify(missing))
+  assert.equal(read('shared.wf'), moduleSources.shared)
+  const fragment = run('validate', 'main.wf', '--language-version', '4.0.0', '--mode', 'fragment')
+  assert.equal(fragment.status, 4, fragment.stderr)
+  assert.equal(fragment.stdout, '')
+  assert.match(fragment.stderr, /V4 fragment validation is unavailable/u)
+
   const outputs = [
     ['compile', 'bundle.html', /<!doctype html>/i],
     ['export-svg', 'bundle.svg', /data-wireweave-export="wireweave-static-svg-v1"/],
@@ -500,7 +532,7 @@ if (command === 'doctor') {
       assert.ok(multiModule, 'Canonical imported-shell-component fixture is required')
       verifyBundleCli(run, scratch, evidence, multiModule)
       report.checks.push(
-        'CLI AppBundle HTML/SVG, missing and changed module rejection, UTF-8 rejection, byte-identical retry and single-source SVG',
+        'CLI AppBundle validation and linker diagnostics, HTML/SVG, missing and changed module rejection, UTF-8 rejection, byte-identical retry and single-source SVG',
       )
     }
     report.ok = true

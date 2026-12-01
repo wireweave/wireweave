@@ -1,9 +1,14 @@
 import { promises as fs } from 'node:fs'
+import { linkApp } from '@wireweave/core/app'
 import { callTool, parseJsonResult, type BuildDispatchOptionsParams } from '../dispatch-config.js'
+import { runBundleCommand } from './app-bundle.js'
 
 export interface ValidateCommandOptions {
   file: string
   strict?: boolean
+  languageVersion?: string
+  mode?: 'fragment' | 'app'
+  moduleSource?: readonly string[]
   stdout?: NodeJS.WritableStream
   stderr?: NodeJS.WritableStream
   fsLike?: Pick<typeof fs, 'readFile'>
@@ -28,6 +33,29 @@ export async function validateCommand(opts: ValidateCommandOptions): Promise<num
   const stdout = opts.stdout ?? process.stdout
   const stderr = opts.stderr ?? process.stderr
   const fsLike = opts.fsLike ?? fs
+
+  if (opts.languageVersion !== undefined && opts.languageVersion !== '4.0.0') {
+    writeLine(stderr, 'validate failed: unsupported language version')
+    return 4
+  }
+  if (opts.mode === 'app') {
+    return runBundleCommand(
+      'validate',
+      { file: opts.file, moduleSource: opts.moduleSource, stdout, stderr },
+      (bundle) => {
+        const result = linkApp(bundle)
+        return result.ok ? { ok: true, value: `OK: ${opts.file}` } : result
+      },
+    )
+  }
+  if (opts.moduleSource?.length) {
+    writeLine(stderr, 'validate failed: --module-source requires --mode app')
+    return 1
+  }
+  if (opts.languageVersion === '4.0.0') {
+    writeLine(stderr, 'validate failed: V4 fragment validation is unavailable')
+    return 4
+  }
 
   let source: string
   try {
