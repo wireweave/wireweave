@@ -217,7 +217,7 @@ async function writeArtifact(output: string, value: string, inputPaths: string[]
 }
 
 export async function runBundleCommand(
-  command: 'compile' | 'export-svg',
+  command: 'compile' | 'export-svg' | 'validate',
   opts: BundleCommandOptions,
   render: (bundle: AppBundle) => ArtifactResult,
   input?: Uint8Array,
