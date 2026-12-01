@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { tryParseV4 } from '@wireweave/core/parser'
 
 import { dispatch } from './dispatcher.js'
 import { localToolNames, toolEndpoints, tools } from './generated/tools.js'
@@ -10,6 +11,40 @@ app catalog entry={namespace="main",id="home"} profile={id="neutral-app",width=8
 module main namespace=main { page "Home" id=home { main { title "Catalog" id=title level=1 } } }
 }`
 const config = { apiUrl: 'https://api.test.invalid', apiKey: 'contract-test-key' }
+
+describe('dispatch explicit V4 parse', () => {
+  it.each([
+    ['valid source', V4_SOURCE, '4.0.0'],
+    ['empty source', '', '4.0.0'],
+    ['malformed source', V4_SOURCE.slice(0, -1), '4.0.0'],
+    ['unsupported version', V4_SOURCE, '5.0.0'],
+  ])(
+    'returns the exact Core result for %s without fetching',
+    async (_label, source, languageVersion) => {
+      const fetchFn = vi.fn<typeof fetch>()
+      const sourceId = 'review.wf'
+      const result = await dispatch(
+        'wireweave_parse',
+        { source, sourceId, languageVersion },
+        { apiConfig: config, endpoints: toolEndpoints, fetchFn },
+      )
+      expect(fetchFn).not.toHaveBeenCalled()
+      expect(result.isError).toBeUndefined()
+      expect(payload(result)).toEqual(tryParseV4(source, { sourceId, languageVersion }))
+    },
+  )
+
+  it('rejects a source mixed with a bundle without fetching', async () => {
+    const fetchFn = vi.fn<typeof fetch>()
+    const result = await dispatch(
+      'wireweave_parse',
+      { source: V4_SOURCE, languageVersion: '4.0.0', bundle: {} },
+      { apiConfig: config, endpoints: toolEndpoints, fetchFn },
+    )
+    expect(fetchFn).not.toHaveBeenCalled()
+    expect(result.isError).toBe(true)
+  })
+})
 
 interface LocalFixture {
   name: string
@@ -451,6 +486,8 @@ describe('dispatch validates the public input contract before admitting work', (
 
   it.each([
     ['wireweave_parse', { source: 42 }],
+    ['wireweave_parse', { source: V4_SOURCE, languageVersion: 4 }],
+    ['wireweave_parse', { source: V4_SOURCE, languageVersion: '4.0.0', sourceId: '' }],
     ['wireweave_validate', { source: SOURCE, strict: 'true' }],
     ['wireweave_render_html_code', { source: SOURCE, theme: 'sepia' }],
     ['wireweave_validate_ux', { source: SOURCE, categories: ['unknown-category'] }],

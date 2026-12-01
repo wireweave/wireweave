@@ -10,6 +10,7 @@ import {
   render,
   renderToHtml,
   renderToSvg,
+  tryParseV4,
   validate,
   walkDocument,
   type AnalysisOptions,
@@ -108,6 +109,16 @@ function countComponents(doc: WireframeDocument): number {
 }
 
 function parseTool(args: Record<string, unknown>): LocalToolResult {
+  if (Object.hasOwn(args, 'bundle')) return errorResult('parse accepts source only')
+  const { languageVersion, sourceId } = args
+  if (languageVersion !== undefined) {
+    if (typeof languageVersion !== 'string' || languageVersion.length === 0)
+      return errorResult('languageVersion must be a nonempty string')
+    if (sourceId !== undefined && (typeof sourceId !== 'string' || sourceId.length === 0))
+      return errorResult('sourceId must be a nonempty string')
+    if (typeof args.source !== 'string') return errorResult('source is required')
+    return successResult(tryParseV4(args.source, { languageVersion, sourceId }))
+  }
   const source = requireString(args, 'source')
   if (source === null) return errorResult('source is required')
   try {
