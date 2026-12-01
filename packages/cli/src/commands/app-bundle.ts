@@ -1,4 +1,4 @@
-import { promises as fs } from 'node:fs'
+import { promises as fs, type BigIntStats } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { isDeepStrictEqual, TextDecoder } from 'node:util'
 import { createAppBundle, type AppBundle, type Diagnostic } from '@wireweave/core/app'
@@ -180,20 +180,36 @@ async function admitBundle(file: string, selections: readonly string[], bytes: U
   return { bundle: result.value, inputPaths: [file, ...paths.values()] }
 }
 
+type FileIdentity = Pick<BigIntStats, 'dev' | 'ino'>
+
+export function sameFileIdentity(input: FileIdentity, output: FileIdentity): boolean {
+  return input.dev === output.dev && input.ino === output.ino
+}
+
 async function writeArtifact(output: string, value: string, inputPaths: string[]): Promise<void> {
   const parent = await fs.realpath(dirname(output))
   const target = join(parent, basename(output))
-  const existing = await fs.lstat(target).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== 'ENOENT') throw error
-    return undefined
-  })
+  const existing = await fs
+    .lstat(target, { bigint: true })
+    .catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error
+      return undefined
+    })
   if (existing && !existing.isFile()) throw new Error('output must be a regular file')
   const inputs = await Promise.all(inputPaths.map((path) => fs.realpath(path)))
-  if (inputs.includes(target)) throw new Error('output must differ from the input files')
+  const inputIsOutput =
+    inputs.includes(target) ||
+    (existing !== undefined &&
+      (await Promise.all(inputs.map((path) => fs.stat(path, { bigint: true })))).some((input) =>
+        sameFileIdentity(input, existing),
+      ))
+  if (inputIsOutput) {
+    throw new Error('output must differ from the input files')
+  }
   const temporary = await fs.mkdtemp(join(parent, '.wireweave-'))
   try {
     const staged = join(temporary, 'artifact')
-    await fs.writeFile(staged, value, { encoding: 'utf8', mode: existing?.mode ?? 0o666 })
+    await fs.writeFile(staged, value, { encoding: 'utf8', mode: Number(existing?.mode ?? 0o666n) })
     await fs.rename(staged, target)
   } finally {
     await fs.rm(temporary, { recursive: true, force: true })

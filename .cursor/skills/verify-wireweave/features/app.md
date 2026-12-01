@@ -24,7 +24,7 @@ bundle SVG with the existing single-source command. Retain `bundle.html`,
 
 ## Gotchas
 
-This journey proves deterministic public library behavior, not DOM event binding, rendered geometry or browser accessibility. Use real browser controls for those scopes. The legacy fragment/CLI facade does not certify AppBundle support. The approved v2 PR base is `release/v2.0.0`; npm publication remains on develop/beta under the existing release policy. Do not change main/stable or substitute a private consumer's source checkout for a published beta artifact.
+This journey verifies deterministic AppBundle behavior through the public library and the built CLI. Use real browser controls to verify DOM event binding, rendered geometry, or browser accessibility. Target `develop` for Core v2 PRs. The repository's release policy governs npm beta publication. Verify published artifacts through an installed registry package.
 
 ## Installed source-resource catalog
 
