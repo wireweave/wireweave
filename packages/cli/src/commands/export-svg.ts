@@ -1,16 +1,16 @@
 import { promises as fs } from 'node:fs'
+import { linkApp } from '@wireweave/core/app'
+import { renderToSvg } from '@wireweave/core/renderer'
+import type { V4SvgProfile } from '@wireweave/core'
 import { callTool, parseJsonResult, type BuildDispatchOptionsParams } from '../dispatch-config.js'
+import { runBundleCommand, type BundleCommandOptions } from './app-bundle.js'
 
-export interface ExportSvgCommandOptions {
-  file: string
-  output?: string
+export interface ExportSvgCommandOptions extends BundleCommandOptions {
   allScreens?: boolean
   width?: number
   height?: number
   gap?: number
   background?: string
-  stdout?: NodeJS.WritableStream
-  stderr?: NodeJS.WritableStream
   fsLike?: Pick<typeof fs, 'readFile' | 'writeFile'>
   dispatchParams?: BuildDispatchOptionsParams
 }
@@ -31,20 +31,34 @@ export async function exportSvgCommand(opts: ExportSvgCommandOptions): Promise<n
   const stdout = opts.stdout ?? process.stdout
   const stderr = opts.stderr ?? process.stderr
   const fsLike = opts.fsLike ?? fs
-  let source: string
+  let bytes: Buffer
   try {
-    source = await fsLike.readFile(opts.file, 'utf8')
+    bytes = await fsLike.readFile(opts.file)
   } catch (error) {
     writeLine(stderr, `export-svg failed: cannot read ${opts.file}: ${formatError(error)}`)
     return 1
   }
-  const profile = {
+  const source = bytes.toString('utf8')
+  const profile: V4SvgProfile = {
     id: 'wireweave-static-svg-v1',
     screens: opts.allScreens === true ? 'all' : 'selected',
     ...(opts.width === undefined ? {} : { width: opts.width }),
     ...(opts.height === undefined ? {} : { height: opts.height }),
     ...(opts.gap === undefined ? {} : { gap: opts.gap }),
     ...(opts.background === undefined ? {} : { background: opts.background }),
+  }
+  if (opts.moduleSource?.length || source.trimStart().startsWith('{')) {
+    return runBundleCommand(
+      'export-svg',
+      opts,
+      (bundle) => {
+        const linked = linkApp(bundle)
+        if (!linked.ok) return linked
+        const result = renderToSvg(linked.value, profile)
+        return result.ok ? { ok: true, value: result.value.svg } : result
+      },
+      bytes,
+    )
   }
   const result = await callTool(
     'wireweave_export_svg',

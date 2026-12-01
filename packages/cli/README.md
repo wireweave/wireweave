@@ -14,6 +14,23 @@ npm install --global '@wireweave/cli@<pinned-version>'
 
 The installed executable is `wireweave`. Setup, transports and credentials are defined by the tool contract.
 
+## Compile and export a V4 AppBundle
+
+Pass the canonical AppBundle JSON and one `--module-source <id=path>` per
+declared module. Relative paths are resolved from the working directory. The
+CLI reads the explicitly selected UTF-8 files and Core checks the declaration
+bytes against the pinned digests and canonical modules. AppBundle JSON supplies
+no file paths.
+
+```sh
+wireweave compile app.json --module-source main=main.wf --module-source shared=shared.wf -o app.html
+wireweave export-svg app.json --module-source main=main.wf --module-source shared=shared.wf -o app.svg
+```
+
+Omit `-o` to write the artifact to stdout. SVG uses the bundle entry by default,
+supports `--all-screens`, and embeds its static manifest. To export a single
+V4 application source file, use `wireweave export-svg app.wf`.
+
 ## Development
 
 Run from the monorepo root after the [workspace setup](../../README.md).

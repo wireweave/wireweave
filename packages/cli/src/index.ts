@@ -12,6 +12,11 @@ import { validateUxCommand, type UxSeverity } from './commands/validate-ux.js'
 import { exportJsonCommand } from './commands/export-json.js'
 import { exportFigmaCommand } from './commands/export-figma.js'
 import { exportSvgCommand } from './commands/export-svg.js'
+import { compileCommand } from './commands/compile.js'
+
+function collectModuleSource(value: string, sources: string[]): string[] {
+  return [...sources, value]
+}
 
 const program = new Command()
 
@@ -236,8 +241,29 @@ program
   )
 
 program
+  .command('compile')
+  .argument('<file>', 'Path to a canonical Wireweave 4 AppBundle JSON file')
+  .option(
+    '--module-source <id=path>',
+    'Read original bytes from a selected module file',
+    collectModuleSource,
+    [],
+  )
+  .option('-o, --output <path>', 'Write standalone HTML to a file instead of stdout')
+  .description('Link and compile a Wireweave 4 AppBundle to standalone HTML (local — no network)')
+  .action(async (file: string, opts: { output?: string; moduleSource: string[] }) => {
+    process.exitCode = await compileCommand({ file, ...opts })
+  })
+
+program
   .command('export-svg')
-  .argument('<file>', 'Path to a Wireweave 4 application source file')
+  .argument('<file>', 'Path to a Wireweave 4 application source or canonical AppBundle JSON file')
+  .option(
+    '--module-source <id=path>',
+    'Read original bytes from a selected module file',
+    collectModuleSource,
+    [],
+  )
   .option('-o, --output <path>', 'Write raw SVG to a file instead of stdout')
   .option('--all-screens', 'Place every linked screen on the exported canvas')
   .option('--width <pixels>', 'Board width', (value) => Number(value))
@@ -250,6 +276,7 @@ program
       file: string,
       opts: {
         output?: string
+        moduleSource: string[]
         allScreens?: boolean
         width?: number
         height?: number
@@ -257,8 +284,7 @@ program
         background?: string
       },
     ) => {
-      const code = await exportSvgCommand({ file, ...opts })
-      process.exit(code)
+      process.exitCode = await exportSvgCommand({ file, ...opts })
     },
   )
 
