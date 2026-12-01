@@ -1,5 +1,11 @@
 # @wireweave/cli
 
+## 0.2.0-beta.44
+
+### Patch Changes
+
+- [#88](https://github.com/wireweave/wireweave/pull/88) [`4a7ba73`](https://github.com/wireweave/wireweave/commit/4a7ba73bd9a4b3ef7f418bbc46ebafbab4c8a927) Thanks [@Seungwoo321](https://github.com/Seungwoo321)! - Select canonical V4 parsing with `wireweave parse design.wf --language-version 4.0.0` and report structured Core diagnostics for rejected V4 sources.
+
 ## 0.2.0-beta.43
 
 ### Patch Changes
