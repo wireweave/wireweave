@@ -76,6 +76,7 @@
     "reveal-legacy-handoff-screen-start",
     "safe-single-page-framing",
     "safe-site-centering",
+    "sdk-explicit-v4-parse",
     "side-effects-declarations",
     "site-modal-focus",
     "standalone-module-source-profile",

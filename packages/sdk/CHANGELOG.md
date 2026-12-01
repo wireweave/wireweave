@@ -1,5 +1,11 @@
 # @wireweave/sdk
 
+## 0.2.0-beta.44
+
+### Patch Changes
+
+- [#91](https://github.com/wireweave/wireweave/pull/91) [`3407ddc`](https://github.com/wireweave/wireweave/commit/3407ddc1d314808de0f546354e79312b374deb1f) Thanks [@Seungwoo321](https://github.com/Seungwoo321)! - Honor explicit language selection in the local `wireweave_parse` tool and return the canonical V4 document with structured Core diagnostics. Preserve unversioned legacy parsing.
+
 ## 0.2.0-beta.43
 
 ### Patch Changes

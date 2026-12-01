@@ -1,5 +1,12 @@
 # @wireweave/cli
 
+## 0.2.0-beta.46
+
+### Patch Changes
+
+- Updated dependencies [[`3407ddc`](https://github.com/wireweave/wireweave/commit/3407ddc1d314808de0f546354e79312b374deb1f)]:
+  - @wireweave/sdk@0.2.0-beta.44
+
 ## 0.2.0-beta.45
 
 ### Patch Changes
