@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.0.0-beta.43
+
+### Patch Changes
+
+- [#93](https://github.com/wireweave/wireweave/pull/93) [`d3e936f`](https://github.com/wireweave/wireweave/commit/d3e936f2ceb2ec6c7b425af8c7b485490f9e6a2f) Thanks [@Seungwoo321](https://github.com/Seungwoo321)! - Validate canonical V4 fragments through Core and the local CLI. Check authored references, module digests, component parameters and slots without requiring an app entry for a standalone fragment.
+
 ## 4.0.0-beta.42
 
 ### Patch Changes

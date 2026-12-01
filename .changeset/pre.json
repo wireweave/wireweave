@@ -50,6 +50,7 @@
     "core-spec-subpath",
     "core-stack-default-gap",
     "core-v4-current-navigation-projection",
+    "core-v4-fragment-validation",
     "core-v4-linked-transitions",
     "core-v4-module-printer",
     "core-v4-shared-shell-navigation-scroll",
