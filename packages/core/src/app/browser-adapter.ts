@@ -379,6 +379,8 @@ export function browserAdapter(engine: RuntimeEngine, program: RuntimeProgram): 
       } else if (tool.getAttribute('data-wf-tooling') === 'reset') apply({ kind: 'reset' })
       return
     }
+    // Let the browser forward an associated label click to its native control.
+    if (target.closest('label')?.closest('[data-wf-field]')) return
     const node = owner(event.target)
     if (!node) return
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
