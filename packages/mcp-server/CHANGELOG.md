@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.9.0-beta.42
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wireweave/sdk@0.2.0-beta.42
+
 ## 1.9.0-beta.41
 
 ### Patch Changes

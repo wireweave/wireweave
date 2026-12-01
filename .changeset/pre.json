@@ -34,6 +34,7 @@
     "core-layout-state",
     "core-local-modal-button-ids",
     "core-local-modal-style-scope",
+    "core-native-label-activation",
     "core-nested-parameter-references",
     "core-offline-schema-reference-closure",
     "core-page-guard-narrowing",

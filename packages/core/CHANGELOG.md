@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.0.0-beta.41
+
+### Patch Changes
+
+- [#86](https://github.com/wireweave/wireweave/pull/86) [`fa5f822`](https://github.com/wireweave/wireweave/commit/fa5f8222c0cd38cfb4bde259ece9cbf2e61ae71c) Thanks [@Seungwoo321](https://github.com/Seungwoo321)! - Preserve native click activation for associated form labels in compiled V4 apps.
+
 ## 4.0.0-beta.40
 
 ### Patch Changes
