@@ -462,6 +462,26 @@ describe('the actual exported document', () => {
     dom.window.close()
   })
 
+  it('lets an associated label activate its native control inside a form', () => {
+    const source = app(
+      page('form id=details { input "Project" id=project name=project required=true }'),
+    )
+    const { dom, errors } = browser(value(renderSite(bundle(source))))
+    try {
+      const document = dom.window.document
+      const input = document.querySelector('input')!
+      const label = document.querySelector('label')!
+      const activated = vi.fn()
+      input.addEventListener('click', activated)
+      expect(label.control).toBe(input)
+      label.click()
+      expect(activated).toHaveBeenCalledTimes(1)
+      expect(errors).toEqual([])
+    } finally {
+      dom.window.close()
+    }
+  })
+
   it.each(['checkbox', 'switch', 'radio'])(
     'preserves native %s activation and click/input/change handler order',
     (kind) => {
