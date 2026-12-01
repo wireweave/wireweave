@@ -17,13 +17,24 @@ export type AnnotatedTool = Tool & { annotations: RequiredToolAnnotations }
 export const tools: AnnotatedTool[] = [
   {
     name: 'wireweave_parse',
-    description: 'Parse Wireweave DSL source code into an AST (Abstract Syntax Tree)',
+    description:
+      'Parse Wireweave DSL source. Set languageVersion to 4.0.0 for a canonical V4 document and structured Core diagnostics.',
     inputSchema: {
       type: 'object',
       properties: {
         source: {
           type: 'string',
           description: 'The Wireweave DSL source code to parse',
+        },
+        languageVersion: {
+          type: 'string',
+          minLength: 1,
+          description: 'Explicit language version. V4 supports 4.0.0. Omit for legacy parsing.',
+        },
+        sourceId: {
+          type: 'string',
+          minLength: 1,
+          description: 'Optional identifier for the source in V4 diagnostics.',
         },
       },
       required: ['source'],

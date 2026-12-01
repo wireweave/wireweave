@@ -14,6 +14,12 @@ pnpm add --save-exact '@wireweave/sdk@<pinned-version>'
 
 `dispatch` validates arguments against the shared public tool schema before execution. Local tools never require an account or perform a remote fallback. Remote calls send the supplied API key to the configured API URL, reject redirects and have a 30-second timeout. Pass `DispatchOptions.signal` to cancel pending work. See the [MCP adapter's credential and data-flow guide](https://github.com/wireweave/wireweave/tree/main/packages/mcp-server#http-and-credentials) and [Privacy Policy](https://www.wireweave.org/privacy) for hosted-service behavior.
 
+For `wireweave_parse`, pass `{ source, languageVersion: '4.0.0', sourceId }`
+to select V4. The text content contains Core's `{ ok, value, diagnostics }`
+result. Syntax errors and unsupported language versions return structured Core
+diagnostics with `ok: false`. The optional `sourceId` identifies the source in
+those diagnostics. Omitting `languageVersion` keeps the legacy parse response.
+
 ## Development
 
 Run from the monorepo root after the [workspace setup](https://github.com/wireweave/wireweave#workspace-commands).
