@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module'
 import { Command, Option } from 'commander'
 import { loginCommand } from './commands/login.js'
 import { whoamiCommand } from './commands/whoami.js'
@@ -18,6 +19,7 @@ function collectModuleSource(value: string, sources: string[]): string[] {
   return [...sources, value]
 }
 
+const { version } = createRequire(import.meta.url)('../package.json') as { version: string }
 const program = new Command()
 
 program
@@ -25,7 +27,7 @@ program
   .description(
     'Wireweave CLI — auth, parse, validate, render, analyze, diff, validate-ux, and export .wf files',
   )
-  .version('0.1.0-beta.0')
+  .version(version)
 
 program
   .command('login')
