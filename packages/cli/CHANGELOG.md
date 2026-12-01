@@ -1,5 +1,11 @@
 # @wireweave/cli
 
+## 0.2.0-beta.49
+
+### Patch Changes
+
+- [#94](https://github.com/wireweave/wireweave/pull/94) [`75e2652`](https://github.com/wireweave/wireweave/commit/75e2652cb49cc77e1969c521faad9c3751971d39) Thanks [@Seungwoo321](https://github.com/Seungwoo321)! - Report the installed CLI package version from `wireweave --version` and `wireweave -V`.
+
 ## 0.2.0-beta.48
 
 ### Patch Changes

@@ -20,6 +20,7 @@
     "agent-prompts-test-boundary",
     "cli-app-bundle",
     "cli-explicit-v4-parse",
+    "cli-installed-version",
     "cli-parse-locations",
     "cli-v4-app-validate",
     "core-a11y-icons",
