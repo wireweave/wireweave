@@ -76,10 +76,10 @@ program
 program
   .command('parse')
   .argument('<file>', 'Path to a .wf or .wireframe file')
+  .option('--language-version <version>', 'Select canonical Wireweave 4.0.0 parsing')
   .description('Parse a wireframe file and print its AST as JSON (local — no network)')
-  .action(async (file: string) => {
-    const code = await parseCommand({ file })
-    process.exit(code)
+  .action(async (file: string, opts: { languageVersion?: string }) => {
+    process.exitCode = await parseCommand({ file, languageVersion: opts.languageVersion })
   })
 
 program

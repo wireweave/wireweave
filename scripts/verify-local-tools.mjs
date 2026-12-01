@@ -177,6 +177,45 @@ if (command === 'doctor') {
       assert.match(valid.stdout, /pages: 1/)
       writeFileSync(join(evidence, 'parsed.json'), parsed.stdout)
       report.checks.push('parse valid DSL, reject invalid DSL, strict validation')
+
+      const v4 = join(scratch, 'v4.wf')
+      const invalidV4 = join(scratch, 'invalid-v4.wf')
+      const corpus = JSON.parse(readFileSync(join(root, 'docs/spec/examples.json'), 'utf8'))
+      const fixture = corpus.valid.find((item) => item.id === 'minimal-navigation')
+      assert.ok(fixture, 'Canonical minimal-navigation fixture is required')
+      writeFileSync(v4, fixture.source)
+      const malformedSource = fixture.source.trimEnd().slice(0, -1)
+      writeFileSync(invalidV4, malformedSource)
+      const require = createRequire(join(root, 'packages/cli/package.json'))
+      const { tryParseV4 } = require('@wireweave/core/parser')
+      const languageVersion = '4.0.0'
+      const parseV4 = (file) => run('parse', file, '--language-version', languageVersion)
+      const v4Parsed = parseV4(v4)
+      assert.equal(v4Parsed.status, 0, v4Parsed.stderr)
+      assert.equal(v4Parsed.stderr, '')
+      const expected = tryParseV4(fixture.source, { sourceId: 'v4.wf', languageVersion })
+      assert.equal(expected.ok, true)
+      const document = JSON.parse(v4Parsed.stdout)
+      assert.deepEqual(document, expected.value)
+      assert.deepEqual(document.app.entry, fixture.value.entry)
+
+      const v4Rejected = parseV4(invalidV4)
+      assert.equal(v4Rejected.status, 2, v4Rejected.stderr)
+      assert.equal(v4Rejected.stdout, '')
+      const invalidDocument = tryParseV4(malformedSource, {
+        sourceId: 'invalid-v4.wf',
+        languageVersion,
+      })
+      assert.equal(invalidDocument.ok, false)
+      assert.deepEqual(JSON.parse(v4Rejected.stderr), invalidDocument.diagnostics)
+      const unsupported = run('parse', v4, '--language-version', '5.0.0')
+      assert.equal(unsupported.status, 4, unsupported.stderr)
+      assert.equal(unsupported.stdout, '')
+      assert.equal(JSON.parse(unsupported.stderr)[0].code, 'WW_VERSION')
+      assert.equal(readFileSync(v4, 'utf8'), fixture.source)
+      assert.equal(readFileSync(invalidV4, 'utf8'), malformedSource)
+      writeFileSync(join(evidence, 'parsed-v4.json'), v4Parsed.stdout)
+      report.checks.push('parse explicit V4 and preserve Core AST and structured diagnostics')
     }
     if (feature === 'render' || feature === 'all') {
       const output = join(evidence, 'proof.html')
