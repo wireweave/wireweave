@@ -21,6 +21,7 @@
     "cli-app-bundle",
     "cli-explicit-v4-parse",
     "cli-parse-locations",
+    "cli-v4-app-validate",
     "core-a11y-icons",
     "core-accessible-shell-gutters",
     "core-anchor-navigation",

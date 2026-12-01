@@ -1,5 +1,11 @@
 # @wireweave/cli
 
+## 0.2.0-beta.47
+
+### Patch Changes
+
+- [#92](https://github.com/wireweave/wireweave/pull/92) [`139a3c9`](https://github.com/wireweave/wireweave/commit/139a3c9f14125e0cf6f3a1687d3e31347eb444aa) Thanks [@Seungwoo321](https://github.com/Seungwoo321)! - Validate canonical V4 AppBundles with the Core linker using the same explicit module sources as compilation. Preserve legacy source validation and report unsupported V4 fragment validation.
+
 ## 0.2.0-beta.46
 
 ### Patch Changes
