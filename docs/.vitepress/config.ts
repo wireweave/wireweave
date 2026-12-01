@@ -92,6 +92,7 @@ export default defineConfig({
           { text: 'Language and semantics', link: '/spec/LANGUAGE' },
           { text: 'Runtime and HTML', link: '/spec/RUNTIME' },
           { text: 'Tools and integrations', link: '/spec/TOOLING' },
+          { text: 'CLI parse location sidecar', link: '/spec/CLI-PARSE-LOCATIONS' },
         ],
       },
       {
