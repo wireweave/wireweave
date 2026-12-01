@@ -104,19 +104,23 @@ program
 
 program
   .command('format')
-  .argument('<file>', 'Path to a V4 .wf or .wireframe source file')
+  .allowExcessArguments(false)
+  .argument('<file>', 'One V4 .wf or .wireframe source file')
   .option('--language-version <version>', 'Select the source language (default: 4.0.0)')
-  .option('--check', 'Compare canonical bytes without writing')
+  .addOption(
+    new Option(
+      '--format <format>',
+      'Successful output: JSON or summary (default: canonical DSL)',
+    ).choices(['json', 'summary']),
+  )
+  .option('--diagnostics <path>', 'Create a separate JSON diagnostic file')
+  .option('--limit-profile <profile>', 'Select the V4 byte limits (default: standard-1)')
+  .option('--check', 'Compare canonical bytes without changing the source')
   .option('--write', 'Atomically replace the selected source if its references can be preserved')
   .description('Print canonical V4 source (local — no network)')
-  .action(
-    async (
-      file: string,
-      opts: Pick<FormatCommandOptions, 'languageVersion' | 'check' | 'write'>,
-    ) => {
-      process.exitCode = await formatCommand({ file, ...opts })
-    },
-  )
+  .action(async (file: string, opts: Omit<FormatCommandOptions, 'file' | 'stdout' | 'stderr'>) => {
+    process.exitCode = await formatCommand({ file, ...opts })
+  })
 
 program
   .command('validate')

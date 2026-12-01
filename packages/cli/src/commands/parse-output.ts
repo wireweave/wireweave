@@ -42,17 +42,10 @@ async function checkDestination(destination: Destination): Promise<FileIdentity>
   return { path: destination.path, stat: await statDestination(destination.path) }
 }
 
-export async function admitParseOutputs(
-  source: FileIdentity | undefined,
-  locationsOutput: string,
-  diagnostics?: string,
-) {
-  const locations = await selectDestination(locationsOutput)
-  const diagnostic = diagnostics === undefined ? undefined : await selectDestination(diagnostics)
+async function admitOutputs(source: FileIdentity | undefined, files: string[]) {
+  const destinations = await Promise.all(files.map(selectDestination))
   const verify = async () => {
-    const outputs = await Promise.all(
-      [locations, ...(diagnostic ? [diagnostic] : [])].map(checkDestination),
-    )
+    const outputs = await Promise.all(destinations.map(checkDestination))
     const distinct = source ? [source] : []
     for (const output of outputs) {
       if (
@@ -68,7 +61,30 @@ export async function admitParseOutputs(
     }
   }
   await verify()
-  return { locations: locations.path, diagnostics: diagnostic?.path, verify }
+  return { paths: destinations.map(({ path }) => path), verify }
+}
+
+export async function admitParseOutputs(
+  source: FileIdentity | undefined,
+  locationsOutput: string,
+  diagnostics?: string,
+) {
+  const {
+    paths: [locations, diagnostic],
+    verify,
+  } = await admitOutputs(
+    source,
+    diagnostics === undefined ? [locationsOutput] : [locationsOutput, diagnostics],
+  )
+  return { locations, diagnostics: diagnostics === undefined ? undefined : diagnostic, verify }
+}
+
+export async function admitSourceDiagnostics(source: FileIdentity, destination: string) {
+  const {
+    paths: [path],
+    verify,
+  } = await admitOutputs(source, [destination])
+  return (data: Buffer) => writeNewParseOutput(path, data, verify)
 }
 
 export async function writeNewParseOutput(

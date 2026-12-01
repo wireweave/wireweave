@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -73,4 +74,80 @@ it.each([
   expect(await fs.stat(file)).toMatchObject({ ino: snapshot.ino, mtimeMs: snapshot.mtimeMs })
   expect(await fs.readFile(file)).toEqual(bytes)
   expect(await fs.readdir(directory)).toEqual(['source.wf'])
+})
+
+it('reports successful formats as JSON or a summary without changing the source', async () => {
+  await fs.writeFile(file, original)
+  const printed = await run({ format: 'json' })
+  expect(printed).toMatchObject({ status: 0, diagnostics: '' })
+  expect(JSON.parse(printed.output)).toEqual({
+    changed: true,
+    byteLength: Buffer.byteLength(canonical),
+    digest: `sha256:${createHash('sha256').update(canonical).digest('hex')}`,
+    source: canonical,
+  })
+  expect(await run({ format: 'summary' })).toEqual({
+    status: 0,
+    diagnostics: '',
+    output: `V4 format: changes available (${Buffer.byteLength(canonical)} UTF-8 bytes)\n`,
+  })
+  expect(await fs.readFile(file, 'utf8')).toBe(original)
+  const written = await run({ format: 'json', write: true })
+  expect(written.status).toBe(0)
+  expect(JSON.parse(written.output)).toMatchObject({ changed: true, path: file })
+  expect(JSON.parse(written.output)).not.toHaveProperty('source')
+  const checked = await run({ format: 'json', check: true })
+  expect(checked.status).toBe(0)
+  expect(JSON.parse(checked.output)).toMatchObject({ changed: false })
+})
+
+it('keeps check diagnostics separate from the source and never emits a success for a failed check', async () => {
+  await fs.writeFile(file, original, { mode: 0o444 })
+  const diagnostics = join(directory, 'check.json')
+  expect(await run({ diagnostics, check: true, format: 'json' })).toEqual({
+    status: 1,
+    diagnostics: '',
+    output: '',
+  })
+  expect(JSON.parse(await fs.readFile(diagnostics, 'utf8'))).toMatchObject([
+    { code: 'WW_FORMAT', messageKey: 'cli.noncanonical-source' },
+  ])
+  expect(await fs.readFile(file, 'utf8')).toBe(original)
+  const failed = await run({ diagnostics, format: 'summary' })
+  expect(failed).toMatchObject({ status: 1, output: '' })
+  expect(failed.diagnostics).toContain('cannot write requested diagnostics file')
+  const success = join(directory, 'success.json')
+  expect((await run({ diagnostics: success })).status).toBe(0)
+  expect(await fs.readFile(success, 'utf8')).toBe('[]\n')
+})
+
+it('preserves the source when diagnostic output is the input or already exists', async () => {
+  await fs.writeFile(file, original)
+  const existing = join(directory, 'existing.json')
+  const alias = join(directory, 'source-alias.wf')
+  await fs.writeFile(existing, 'existing diagnostic data')
+  await fs.link(file, alias)
+  for (const diagnostics of [file, alias, existing]) {
+    expect(await run({ diagnostics, write: true, format: 'json' })).toMatchObject({
+      status: 1,
+      output: '',
+    })
+    expect(await fs.readFile(file, 'utf8')).toBe(original)
+  }
+  expect(await fs.readFile(existing, 'utf8')).toBe('existing diagnostic data')
+})
+
+it('writes parse errors as original diagnostics, with no successful stdout or replacement', async () => {
+  const invalid = 'page "Broken" {'
+  await fs.writeFile(file, invalid)
+  const diagnostics = join(directory, 'syntax.json')
+  expect(await run({ diagnostics, write: true, format: 'summary' })).toEqual({
+    status: 2,
+    diagnostics: '',
+    output: '',
+  })
+  expect(JSON.parse(await fs.readFile(diagnostics, 'utf8'))).toMatchObject([
+    { code: 'WW_SYNTAX', sourceId: 'source.wf' },
+  ])
+  expect(await fs.readFile(file, 'utf8')).toBe(invalid)
 })

@@ -1,13 +1,18 @@
+import { createHash } from 'node:crypto'
 import { constants, promises as fs, type BigIntStats } from 'node:fs'
 import { basename, dirname, join, sep } from 'node:path'
 import { TextDecoder } from 'node:util'
 import { printV4Document } from '@wireweave/core'
-import { tryParseV4, type V4Diagnostic } from '@wireweave/core/parser'
-import { readV4Bytes } from './v4-source.js'
+import { getV4SourceSpan, tryParseV4, type V4Diagnostic } from '@wireweave/core/parser'
+import { admitSourceDiagnostics } from './parse-output.js'
+import { readV4Bytes, V4_SOURCE_BYTE_LIMIT } from './v4-source.js'
 
 export interface FormatCommandOptions {
   file: string
   languageVersion?: string
+  format?: 'json' | 'summary'
+  diagnostics?: string
+  limitProfile?: string
   check?: boolean
   write?: boolean
   stdout?: NodeJS.WritableStream
@@ -28,6 +33,37 @@ function sameRevision(first: BigIntStats, second: BigIntStats): boolean {
 }
 
 const readFlags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
+const moduleByteLimit = 8 * 1024 * 1024
+
+const sha256 = (bytes: Buffer) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`
+
+function writeResult(
+  opts: FormatCommandOptions,
+  stdout: NodeJS.WritableStream,
+  output: Buffer,
+  changed: boolean,
+) {
+  if (opts.format === 'json') {
+    stdout.write(
+      `${JSON.stringify({
+        changed,
+        byteLength: output.byteLength,
+        digest: sha256(output),
+        ...(!opts.check && !opts.write ? { source: output.toString('utf8') } : {}),
+        ...(opts.write ? { path: opts.file } : {}),
+      })}\n`,
+    )
+  } else if (opts.format === 'summary') {
+    const disposition = !changed
+      ? 'already canonical'
+      : opts.write
+        ? 'updated'
+        : 'changes available'
+    stdout.write(`V4 format: ${disposition} (${output.byteLength} UTF-8 bytes)\n`)
+  } else if (!opts.check && !opts.write) {
+    stdout.write(output)
+  }
+}
 
 async function replaceSource(
   target: string,
@@ -85,11 +121,27 @@ export async function formatCommand(opts: FormatCommandOptions): Promise<number>
   const stderr = opts.stderr ?? process.stderr
   const sourceId = basename(opts.file)
   const languageVersion = opts.languageVersion ?? '4.0.0'
-  const report = (diagnostics: readonly V4Diagnostic[], exit: number) => {
-    stderr.write(`${JSON.stringify(diagnostics)}\n`)
+  let writeDiagnostics: Awaited<ReturnType<typeof admitSourceDiagnostics>> | undefined
+  const report = async (diagnostics: readonly V4Diagnostic[], exit: number) => {
+    const text = `${JSON.stringify(diagnostics)}\n`
+    if (writeDiagnostics) {
+      try {
+        await writeDiagnostics(Buffer.from(text))
+        return exit
+      } catch {
+        stderr.write('format failed: cannot write requested diagnostics file\n')
+        exit = 1
+      }
+    }
+    if (diagnostics.length) stderr.write(text)
     return exit
   }
-  const reject = (code: string, messageKey: string, details: V4Diagnostic['details'] = {}) =>
+  const reject = (
+    code: string,
+    messageKey: string,
+    details: V4Diagnostic['details'] = {},
+    exit = 2,
+  ) =>
     report(
       [
         {
@@ -105,18 +157,19 @@ export async function formatCommand(opts: FormatCommandOptions): Promise<number>
           related: [],
         },
       ],
-      2,
+      exit,
     )
 
-  if (languageVersion !== '4.0.0')
-    return report(tryParseV4('', { sourceId, languageVersion }).diagnostics, 4)
   if (
     opts.file === '-' ||
     opts.file.endsWith('/') ||
     opts.file.endsWith(sep) ||
+    opts.diagnostics === '-' ||
     (opts.check && opts.write)
   ) {
-    stderr.write('format requires one source file and at most one of --check and --write\n')
+    stderr.write(
+      'format requires one source file, a file path for --diagnostics, and at most one of --check and --write\n',
+    )
     return 1
   }
   try {
@@ -136,7 +189,25 @@ export async function formatCommand(opts: FormatCommandOptions): Promise<number>
       snapshot = await handle.stat({ bigint: true })
       if (!snapshot.isFile()) throw new Error('source must be a regular file')
       if (selected && !sameRevision(selected, snapshot)) throw new Error('selected source changed')
-      original = await readV4Bytes(handle.createReadStream({ autoClose: false }))
+      if (opts.diagnostics !== undefined) {
+        writeDiagnostics = await admitSourceDiagnostics(
+          { path: await fs.realpath(target), stat: snapshot },
+          opts.diagnostics,
+        )
+      }
+      if (languageVersion !== '4.0.0')
+        return report(tryParseV4('', { sourceId, languageVersion }).diagnostics, 4)
+      if (opts.limitProfile !== undefined && opts.limitProfile !== 'standard-1')
+        return reject(
+          'WW_LIMIT',
+          'cli.unsupported-limit-profile',
+          { profile: opts.limitProfile },
+          4,
+        )
+      original =
+        snapshot.size > BigInt(V4_SOURCE_BYTE_LIMIT)
+          ? null
+          : await readV4Bytes(handle.createReadStream({ autoClose: false }))
       if (!sameRevision(snapshot, await handle.stat({ bigint: true })))
         throw new Error('source changed while reading')
     } finally {
@@ -151,6 +222,13 @@ export async function formatCommand(opts: FormatCommandOptions): Promise<number>
     }
     const parsed = tryParseV4(source, { sourceId, languageVersion })
     if (!parsed.ok) return report(parsed.diagnostics, 2)
+    // Core checks declared module spans. A bare document uses the entire file
+    // as its implicit module, so the same per-module cap applies to its bytes.
+    const moduleStart = getV4SourceSpan(parsed.value.modules[0] ?? parsed.value)?.start
+    const bare = moduleStart !== undefined && !source.startsWith('module', moduleStart)
+    if (bare && original.byteLength > moduleByteLimit) {
+      return reject('WW_LIMIT', 'parse.module-byte-limit')
+    }
     let formatted: string
     try {
       formatted = printV4Document(parsed.value, { preserveExplicitModuleDigest: opts.write })
@@ -159,16 +237,20 @@ export async function formatCommand(opts: FormatCommandOptions): Promise<number>
       return reject('WW_FORMAT', 'cli.format-refused', { reason: error.message })
     }
     const output = Buffer.from(formatted)
+    if (bare && output.byteLength > moduleByteLimit)
+      return reject('WW_LIMIT', 'format.module-byte-limit')
     const unchanged = original.equals(output)
-    if (opts.check) {
-      if (!unchanged) stderr.write(`${sourceId} is not in canonical format\n`)
-      return unchanged ? 0 : 1
+    if (opts.check && !unchanged) {
+      return reject(
+        'WW_FORMAT',
+        'cli.noncanonical-source',
+        { reason: 'source is not in canonical format' },
+        1,
+      )
     }
-    if (opts.write) {
-      if (!unchanged) await replaceSource(target, parent, snapshot, original, output)
-    } else {
-      stdout.write(output)
-    }
+    if ((await report([], 0)) !== 0) return 1
+    if (opts.write && !unchanged) await replaceSource(target, parent, snapshot, original, output)
+    writeResult(opts, stdout, output, !unchanged)
     return 0
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
