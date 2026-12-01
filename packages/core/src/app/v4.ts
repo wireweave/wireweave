@@ -1,4 +1,12 @@
-import { getV4SourceSpan, parseV4, V4ParseError } from '../parser'
+import {
+  getV4SourceSpan,
+  hasV4ApplicationEnvelope,
+  isExplicitV4ModuleDocument,
+  parseV4,
+  requireV4DocumentShape,
+} from '../parser/v4'
+import { V4ParseError } from '../parser/v4-types'
+import { parameterReferenceName } from '../ast/component-parameters'
 import { jcs } from '../parser/v4-json'
 import { digestV4 } from '../parser/v4-lexical'
 import { validateAppAssets } from './assets'
@@ -7,6 +15,7 @@ import type {
   CanonicalModule,
   CanonicalNode,
   CanonicalPrimitive,
+  CanonicalUse,
   JsonObject,
   JsonValue,
   ParsedDocument,
@@ -58,6 +67,17 @@ export interface AppBundle {
   readonly fixtures: readonly JsonObject[]
   readonly modules: readonly CanonicalModule[]
 }
+export interface FragmentValidationOptions {
+  /** Caller-selected V4 module sources. Core performs no external lookup. */
+  moduleSources?: Readonly<Record<string, string>>
+}
+export type FragmentValidationResult =
+  | { ok: true; value: ParsedDocument; diagnostics: readonly [] }
+  | { ok: false; value: null; diagnostics: readonly Diagnostic[] }
+
+type LinkInput = Pick<AppBundle, 'id' | 'profile' | 'states' | 'registry' | 'fixtures' | 'modules'>
+type ArgumentValue = { value: JsonValue | undefined } | { type: string }
+
 export type InstanceStep =
   { kind: 'use'; id: string } | { kind: 'repeat'; id: string; index: number }
 export interface LinkedIdentity {
@@ -139,6 +159,7 @@ interface BundleData {
 interface Owner {
   module: CanonicalModule
   definition: CanonicalPrimitive | CanonicalDefinition
+  id: string
   key: string
 }
 export interface StateBinding {
@@ -291,6 +312,25 @@ function sourceOf(value: object, fallback?: V4SourceSpan): V4SourceSpan {
     : { ...found, sourceId: sourceId(found.sourceId) }
 }
 
+function collectSourceSpans(
+  module: CanonicalModule,
+  sourceByPath: Map<string, V4SourceSpan>,
+  origin?: V4SourceSpan,
+): void {
+  const stack: { value: unknown; path: string; fallback: V4SourceSpan }[] = [
+    { value: module, path: module.id, fallback: sourceOf(module, origin) },
+  ]
+  while (stack.length > 0) {
+    const item = stack.pop()!
+    if (item.value !== null && typeof item.value === 'object') {
+      const span = sourceOf(item.value, item.fallback)
+      sourceByPath.set(item.path, span)
+      for (const [key, value] of Object.entries(item.value))
+        stack.push({ value, path: `${item.path}/${key}`, fallback: span })
+    }
+  }
+}
+
 export function createAppBundle(
   documents: readonly ParsedDocument[],
   options: CreateAppBundleOptions,
@@ -361,18 +401,7 @@ export function createAppBundle(
           )
           continue
         }
-        const stack: { value: unknown; path: string; fallback: V4SourceSpan }[] = [
-          { value: reparsed.modules[0], path: module.id, fallback: sourceOf(reparsed.modules[0]) },
-        ]
-        while (stack.length > 0) {
-          const item = stack.pop()!
-          if (item.value !== null && typeof item.value === 'object') {
-            const span = sourceOf(item.value, item.fallback)
-            sourceByPath.set(item.path, span)
-            for (const [key, value] of Object.entries(item.value))
-              stack.push({ value, path: `${item.path}/${key}`, fallback: span })
-          }
-        }
+        collectSourceSpans(reparsed.modules[0], sourceByPath)
         modules.push(plain(module))
       }
     }
@@ -427,8 +456,9 @@ class Linker {
   private readonly domIds = new Set<string>()
   private semanticPhase = false
   constructor(
-    readonly bundle: AppBundle,
+    readonly input: LinkInput,
     readonly data: BundleData,
+    readonly fragment = false,
   ) {}
   source(node: object): V4SourceSpan {
     return this.data.sourceByPath.get(this.pathByNode.get(node) ?? '') ?? sourceOf(node)
@@ -480,8 +510,10 @@ class Linker {
   }
   index(): void {
     const namespaces = new Set<string>()
-    for (const module of this.bundle.modules) {
+    for (const module of this.input.modules) {
       this.pathByNode.set(module, module.id)
+      if (this.moduleById.has(module.id))
+        this.error('WW_DUPLICATE_ID', 'app.duplicate-module', module, { id: module.id })
       this.moduleById.set(module.id, module)
       if (namespaces.has(module.namespace))
         this.error('WW_DUPLICATE_ID', 'app.duplicate-namespace', module, {
@@ -489,13 +521,13 @@ class Linker {
         })
       namespaces.add(module.namespace)
       for (const [index, definition] of module.definitions.entries()) {
-        const id = definition.id
+        const id = definition.id ?? (this.fragment ? `#${module.id}/${index}` : undefined)
         if (id === undefined) {
           this.error('WW_REFERENCE', 'app.page-id-required', module)
           continue
         }
         const key = this.key(module.namespace, definition.kind, id)
-        const owner: Owner = { module, definition, key }
+        const owner: Owner = { module, definition, id, key }
         this.walk(
           definition,
           (node, path) => {
@@ -549,7 +581,7 @@ class Linker {
     return target
   }
   imports(): void {
-    for (const module of this.bundle.modules) {
+    for (const module of this.input.modules) {
       const aliases = new Set<string>()
       const edges: string[] = []
       for (const [index, imported] of module.imports.entries()) {
@@ -661,13 +693,13 @@ class Linker {
     this.cycles(this.definitionEdges, 10000)
   }
   registryChecks(): void {
-    const entries = this.bundle.registry.entries
+    const entries = this.input.registry.entries
     const sorted = entries.slice().sort((a, b) => {
       const left = `${textValue(a.kind)}\u0000${textValue(a.namespace)}\u0000${textValue(a.id)}`
       const right = `${textValue(b.kind)}\u0000${textValue(b.namespace)}\u0000${textValue(b.id)}`
       return left < right ? -1 : left > right ? 1 : 0
     })
-    if (jcs(entries) !== jcs(sorted) || digestV4(jcs(entries)) !== this.bundle.registry.digest)
+    if (jcs(entries) !== jcs(sorted) || digestV4(jcs(entries)) !== this.input.registry.digest)
       this.error('WW_REGISTRY', 'app.registry-digest')
     for (const entry of entries) {
       if (
@@ -770,8 +802,8 @@ class Linker {
     }
     if (value.scope === 'app-state') {
       if (
-        value.appId !== this.bundle.id ||
-        !this.bundle.states.some((state) => `app:${textValue(state.id)}` === value.stateRef)
+        value.appId !== this.input.id ||
+        !this.input.states.some((state) => `app:${textValue(state.id)}` === value.stateRef)
       )
         this.error('WW_REGISTRY', 'app.unresolved-source-binding')
       return
@@ -791,7 +823,7 @@ class Linker {
     }
     if (
       value.scope === 'instance' &&
-      (value.appId !== this.bundle.id ||
+      (value.appId !== this.input.id ||
         !this.expanded.some(
           (entry) =>
             entry.owner === owner &&
@@ -862,7 +894,7 @@ class Linker {
   }
   frame(owner: Owner): void {
     const attrs = owner.definition.attributes
-    const { width, height } = this.bundle.profile
+    const { width, height } = this.input.profile
     const pair =
       attrs.viewport === undefined ? null : /^(\d+)(?:x(\d+))?$/.exec(textValue(attrs.viewport))
     const presets: Record<string, number[]> = {
@@ -903,15 +935,16 @@ class Linker {
     )
       this.error('WW_VIEWPORT', 'app.incompatible-frame', owner.definition)
   }
-  expandAll(): void {
-    this.route(this.bundle.entry, undefined, 'WW_ROUTE')
+  expandAll(entry?: ScreenReference, entrySource?: object): void {
+    if (entry !== undefined) this.route(entry, entrySource, 'WW_ROUTE')
     const pages = [...this.owners.values()].filter((owner) => owner.definition.kind === 'page')
-    if (pages.length === 0 || pages.length > 2000) this.error('WW_LIMIT', 'app.screen-count')
+    if ((!this.fragment && pages.length === 0) || pages.length > 2000)
+      this.error('WW_LIMIT', 'app.screen-count')
     for (const owner of pages) {
-      this.frame(owner)
+      if (!this.fragment) this.frame(owner)
       const screen: Screen = {
         owner,
-        route: { namespace: owner.module.namespace, id: owner.definition.id! },
+        route: { namespace: owner.module.namespace, id: owner.id },
         children: [],
       }
       const root: LinkedIdentity['instanceRoot'] = { kind: 'screen', ...screen.route }
@@ -922,12 +955,12 @@ class Linker {
         if (layout !== undefined) {
           screen.shell = layout.key
           if (!this.shells.some((shell) => shell.owner === layout)) {
-            this.frame(layout)
+            if (!this.fragment) this.frame(layout)
             const shellRoot: LinkedIdentity['instanceRoot'] = {
               kind: 'shell',
               namespace: layout.module.namespace,
               id: layout.definition.id!,
-              profileDigest: digestV4(jcs(this.bundle.profile)),
+              profileDigest: digestV4(jcs(this.input.profile)),
             }
             const children = this.expandChildren([layout.definition], {
               owner: layout,
@@ -956,6 +989,96 @@ class Linker {
       if (this.expandedCount > 1000000) break
     }
   }
+  invocationArguments(
+    node: CanonicalUse,
+    definition: CanonicalDefinition,
+    resolveParam: (name: string) => ArgumentValue,
+  ): JsonObject {
+    const bindings: JsonObject = {}
+    const parameters = definition.parameters
+    for (const name of Object.keys(node.inputs))
+      if (!parameters.some((parameter) => parameter.id === name))
+        this.error('WW_PARAMETER', 'app.unknown-argument', node, { name })
+    for (const [index, parameter] of parameters.entries()) {
+      const input = Object.hasOwn(node.inputs, parameter.id) ? node.inputs[parameter.id] : undefined
+      const argument: ArgumentValue =
+        input === undefined
+          ? { value: parameter.default }
+          : 'literal' in input
+            ? { value: input.literal }
+            : resolveParam(input.param)
+      if (
+        'value' in argument
+          ? !matchesType(argument.value, parameter.type)
+          : argument.type !== parameter.type
+      ) {
+        const declaration =
+          this.data.sourceByPath.get(`${this.pathByNode.get(definition)}/parameters/${index}`) ??
+          getV4SourceSpan(parameter)
+        this.error(
+          'WW_PARAMETER',
+          'app.argument-type',
+          node,
+          { name: parameter.id, type: parameter.type },
+          declaration,
+        )
+      } else if ('value' in argument && argument.value !== undefined) {
+        Object.defineProperty(bindings, parameter.id, { value: argument.value, enumerable: true })
+      }
+    }
+    const slots = new Set<string>()
+    this.walk(
+      definition,
+      (child) => {
+        if (child.kind === 'slot') slots.add(child.name ?? '')
+      },
+      '',
+    )
+    const fills = new Set<string>()
+    for (const fill of node.fills) {
+      if (!slots.has(fill.name))
+        this.error('WW_SLOT', 'app.unknown-fill', node, { name: fill.name })
+      if (fills.has(fill.name))
+        this.error('WW_SLOT', 'app.duplicate-fill', node, { name: fill.name })
+      fills.add(fill.name)
+    }
+    return bindings
+  }
+
+  checkFragmentTemplates(): void {
+    for (const owner of this.owners.values()) {
+      const { definition } = owner
+      const component = definition.kind === 'component'
+      const parameters = new Map(
+        (component ? definition.parameters : []).map(({ id, type }) => [id, type]),
+      )
+      this.walk(
+        owner.definition,
+        (node) => {
+          if (node.kind === 'use') {
+            const target = this.resolve(owner, 'component', node.name, node.namespace, node)
+            if (target?.definition.kind === 'component')
+              this.invocationArguments(node, target.definition, (name) => {
+                const type = parameters.get(name)
+                return type === undefined ? { value: undefined } : { type }
+              })
+          } else if (component && 'attributes' in node) {
+            const values =
+              'label' in node && node.label !== undefined
+                ? [node.attributes, node.label]
+                : [node.attributes]
+            for (const value of values)
+              visitParameterNames(value, (name) => {
+                if (!parameters.has(name))
+                  this.error('WW_PARAMETER', 'app.unbound-parameter', node, { name })
+              })
+          }
+        },
+        '',
+      )
+    }
+  }
+
   expandChildren(nodes: readonly CanonicalNode[], context: Expansion): ExpandedNode[] {
     const result: ExpandedNode[] = []
     for (const node of nodes) {
@@ -966,50 +1089,18 @@ class Linker {
       if (node.kind === 'use') {
         const target = this.resolve(context.owner, 'component', node.name, node.namespace, node)
         if (target === undefined || target.definition.kind !== 'component') continue
-        if (this.bundle.profile.id === 'neutral-app' && this.source(node).authoredId === false)
-          this.error('WW_REFERENCE', 'app.invocation-id-required', node)
-        const bindings: JsonObject = {}
-        const parameters = target.definition.parameters
-        for (const name of Object.keys(node.inputs))
-          if (!parameters.some((parameter) => parameter.id === name))
-            this.error('WW_PARAMETER', 'app.unknown-argument', node, { name })
-        for (const [index, parameter] of parameters.entries()) {
-          const input = node.inputs[parameter.id]
-          const value =
-            input === undefined
-              ? parameter.default
-              : 'literal' in input
-                ? input.literal
-                : context.bindings[input.param]
-          if (!matchesType(value, parameter.type)) {
-            const declaration = this.data.sourceByPath.get(
-              `${this.pathByNode.get(target.definition)}/parameters/${index}`,
-            )
-            this.error(
-              'WW_PARAMETER',
-              'app.argument-type',
-              node,
-              { name: parameter.id, type: parameter.type },
-              declaration,
-            )
-          } else Object.defineProperty(bindings, parameter.id, { value, enumerable: true })
-        }
-        const slots = new Set<string>()
-        this.walk(
-          target.definition,
-          (child) => {
-            if (child.kind === 'slot') slots.add(child.name ?? '')
-          },
-          '',
+        if (
+          !this.fragment &&
+          this.input.profile.id === 'neutral-app' &&
+          this.source(node).authoredId === false
         )
-        const fills = new Map<string, { nodes: CanonicalNode[]; context: Expansion }>()
-        for (const fill of node.fills) {
-          if (!slots.has(fill.name))
-            this.error('WW_SLOT', 'app.unknown-fill', node, { name: fill.name })
-          if (fills.has(fill.name))
-            this.error('WW_SLOT', 'app.duplicate-fill', node, { name: fill.name })
-          fills.set(fill.name, { nodes: fill.children, context })
-        }
+          this.error('WW_REFERENCE', 'app.invocation-id-required', node)
+        const bindings = this.invocationArguments(node, target.definition, (name) => ({
+          value: Object.hasOwn(context.bindings, name) ? context.bindings[name] : undefined,
+        }))
+        const fills = new Map(
+          node.fills.map((fill) => [fill.name, { nodes: fill.children, context }]),
+        )
         if (this.diagnostics.length > 0) continue
         const children = this.expandChildren(target.definition.children, {
           ...context,
@@ -1022,7 +1113,7 @@ class Linker {
         })
         for (const child of children) result.push(child)
       } else if (node.kind === 'repeat') {
-        if (this.bundle.profile.id === 'neutral-app' && node.id === undefined)
+        if (!this.fragment && this.input.profile.id === 'neutral-app' && node.id === undefined)
           this.error('WW_REFERENCE', 'app.repeat-id-required', node)
         if (node.count > 0 && node.count * node.children.length + this.expandedCount > 1000000) {
           this.error('WW_LIMIT', 'app.expansion-limit', node)
@@ -1085,7 +1176,7 @@ class Linker {
         const identity: LinkedIdentity = {
           namespace: context.owner.module.namespace,
           definitionKind: context.owner.definition.kind as LinkedIdentity['definitionKind'],
-          definitionId: context.owner.definition.id!,
+          definitionId: context.owner.id,
           instanceRoot: context.root,
           instancePath: context.path,
           localId:
@@ -1094,7 +1185,7 @@ class Linker {
               ? '_slot'
               : `_node_${digestV4(this.pathByNode.get(node) ?? textValue(source.start)).slice(7)}`),
         }
-        const renderedId = `wf-${digestV4(jcs({ identity, projectionId: this.bundle.profile.id })).slice(7)}`
+        const renderedId = `wf-${digestV4(jcs({ identity, projectionId: this.input.profile.id })).slice(7)}`
         if (this.domIds.has(renderedId))
           this.error('WW_DUPLICATE_ID', 'app.rendered-identity-collision', node)
         this.domIds.add(renderedId)
@@ -1158,7 +1249,7 @@ class Linker {
   state(ref: string, expanded: ExpandedNode): JsonObject | undefined {
     const [scope, id] = ref.split(':')
     let declarations: readonly JsonObject[] = []
-    if (scope === 'app') declarations = this.bundle.states
+    if (scope === 'app') declarations = this.input.states
     else if (scope === 'component' && expanded.owner.definition.kind === 'component')
       declarations = asObjects(expanded.owner.definition.attributes.states)
     else if (scope === 'screen' && expanded.identity.instanceRoot.kind === 'screen') {
@@ -1219,14 +1310,14 @@ class Linker {
   }
   semantics(): void {
     this.semanticPhase = true
-    for (const entry of this.bundle.registry.entries)
+    for (const entry of this.input.registry.entries)
       for (const binding of Array.isArray(entry.bindings) ? entry.bindings : [])
         this.binding(binding)
-    const validatedAssets = validateAppAssets(this.bundle.profile)
+    const validatedAssets = validateAppAssets(this.input.profile)
     for (const item of validatedAssets.issues)
       this.error('WW_ASSET', item.key, undefined, item.details)
     const scopes = [
-      { node: undefined, states: this.bundle.states, app: true },
+      { node: undefined, states: this.input.states, app: true },
       ...[...this.owners.values()].map((owner) => ({
         node: owner.definition,
         states: asObjects(owner.definition.attributes.states),
@@ -1246,7 +1337,7 @@ class Linker {
       }
     }
     const fixtureIds = new Set<string>()
-    for (const fixture of this.bundle.fixtures) {
+    for (const fixture of this.input.fixtures) {
       const id = textValue(fixture.id)
       if (fixtureIds.has(id))
         this.error('WW_DUPLICATE_ID', 'app.duplicate-fixture', undefined, { id })
@@ -1255,7 +1346,7 @@ class Linker {
     for (const expanded of this.expanded) {
       const { node, owner } = expanded
       const attrs = node.attributes
-      const strict = this.bundle.profile.id === 'neutral-app'
+      const strict = this.input.profile.id === 'neutral-app'
       if (
         ['row', 'col', 'stack'].includes(node.kind) &&
         ['left', 'right', 'justify'].includes(textValue(attrs.align))
@@ -1309,7 +1400,11 @@ class Linker {
             child.node.kind,
           ),
         )) {
-          const name = textValue(child.node.attributes.name ?? child.node.id)
+          const name = textValue(
+            child.node.attributes.name ??
+              child.node.id ??
+              (this.fragment ? child.identity.localId : undefined),
+          )
           const previous = names.get(name)
           if (
             previous &&
@@ -1460,7 +1555,7 @@ class Linker {
             expanded,
           )
         else while (target !== undefined && target.node.kind !== 'form') target = target.parent
-        if (target?.node.kind !== 'form' || target.node.id === undefined)
+        if (target?.node.kind !== 'form' || (!this.fragment && target.node.id === undefined))
           this.error('WW_REFERENCE', 'app.missing-form', node)
         else expanded.formTarget = target.renderedId
         if (
@@ -1472,6 +1567,7 @@ class Linker {
       }
       if (
         strict &&
+        !this.fragment &&
         node.id === undefined &&
         ['on', 'bind', 'navigate', 'opens', 'toggles', 'action'].some(
           (key) => attrs[key] !== undefined,
@@ -1681,7 +1777,7 @@ class Linker {
           )
             this.error('WW_EVENT', 'app.exit-effect', node)
           if (effect.kind === 'simulate') {
-            const fixture = this.bundle.fixtures.find((fixture) => fixture.id === effect.fixtureRef)
+            const fixture = this.input.fixtures.find((fixture) => fixture.id === effect.fixtureRef)
             if (!fixtureIds.has(textValue(effect.fixtureRef)))
               this.error('WW_EFFECT', 'app.missing-fixture', node)
             const result = expanded.stateBindings[textValue(effect.resultState)],
@@ -1714,7 +1810,7 @@ class Linker {
         }
       }
     }
-    const stateKeys = new Set(this.bundle.states.map((state) => `app:${textValue(state.id)}`))
+    const stateKeys = new Set(this.input.states.map((state) => `app:${textValue(state.id)}`))
     for (const entry of this.expanded)
       for (const state of Object.values(entry.stateBindings)) stateKeys.add(state.key)
     if (stateKeys.size > 4096) this.error('WW_LIMIT', 'app.state-count')
@@ -1769,6 +1865,16 @@ function componentPath(path: InstanceStep[]): InstanceStep[] {
     if (path[index].kind === 'use') return path.slice(0, index + 1)
   return []
 }
+function visitParameterNames(value: JsonValue, visit: (name: string) => void): void {
+  const name = parameterReferenceName(value)
+  if (name !== undefined) visit(name)
+  else if (Array.isArray(value)) for (const item of value) visitParameterNames(item, visit)
+  else if (object(value)) {
+    if (typeof value.param === 'string' && Object.keys(value).length === 1) visit(value.param)
+    else for (const item of Object.values(value)) visitParameterNames(item, visit)
+  }
+}
+
 function substitute(
   value: JsonValue,
   bindings: JsonObject,
@@ -1776,13 +1882,13 @@ function substitute(
 ): JsonValue {
   if (typeof value === 'string') {
     if (value.startsWith('$$')) return value.slice(1)
-    const match = /^\$([A-Za-z_][A-Za-z0-9_-]*)$/.exec(value)
-    if (match === null) return value
-    if (!Object.hasOwn(bindings, match[1])) {
-      missing(match[1])
+    const name = parameterReferenceName(value)
+    if (name === undefined) return value
+    if (!Object.hasOwn(bindings, name)) {
+      missing(name)
       return value
     }
-    return bindings[match[1]]
+    return bindings[name]
   }
   if (Array.isArray(value)) return value.map((item) => substitute(item, bindings, missing))
   if (object(value)) {
@@ -1825,6 +1931,82 @@ function asObjects(value: JsonValue | undefined): JsonObject[] {
   return Array.isArray(value) ? value.filter(object) : []
 }
 
+/** Validate the static meaning of a canonical document without constructing a LinkedApp. */
+function fragmentFailure(
+  diagnostics: Diagnostic[],
+  sourceOrder?: ReadonlyMap<string, number>,
+): FragmentValidationResult {
+  return { ok: false, value: null, diagnostics: failed(diagnostics, sourceOrder).diagnostics }
+}
+
+export function validateV4Fragment(
+  document: ParsedDocument,
+  { moduleSources = {} }: FragmentValidationOptions = {},
+): FragmentValidationResult {
+  const origin = sourceOf(document)
+  const modules: CanonicalModule[] = []
+  try {
+    requireV4DocumentShape(document, origin)
+    modules.push(...document.modules)
+    if (hasV4ApplicationEnvelope(document) && document.app.entry === undefined)
+      return fragmentFailure([
+        diagnostic('WW_SCHEMA', 'parse.app-entry-required', origin, {}, 'schema', '/app/entry'),
+      ])
+    const dependencies = Object.entries(moduleSources)
+    if (modules.length + dependencies.length > 256)
+      return fragmentFailure([diagnostic('WW_LIMIT', 'app.module-count', origin, {}, 'schema')])
+    for (const [id, source] of dependencies) {
+      if (!identifiers.test(id))
+        return fragmentFailure([
+          diagnostic('WW_IMPORT', 'fragment.invalid-module-id', origin, { id }),
+        ])
+      const dependency = parseV4(source, { languageVersion: '4.0.0', sourceId: `${id}.wf` })
+      const module = dependency.modules[0]
+      if (!isExplicitV4ModuleDocument(dependency) || module?.id !== id)
+        return fragmentFailure([
+          diagnostic('WW_IMPORT', 'fragment.selected-module-not-found', sourceOf(dependency), {
+            id,
+          }),
+        ])
+      modules.push(module)
+    }
+  } catch (error) {
+    if (error instanceof V4ParseError) return fragmentFailure([...error.diagnostics])
+    throw error
+  }
+
+  const sourceOrder = new Map<string, number>()
+  const sourceByPath = new Map<string, V4SourceSpan>()
+  for (const module of modules) {
+    const { sourceId } = sourceOf(module, origin)
+    if (!sourceOrder.has(sourceId)) sourceOrder.set(sourceId, sourceOrder.size)
+    if (!sourceByPath.has(module.id)) collectSourceSpans(module, sourceByPath, origin)
+  }
+  const linker = new Linker(
+    {
+      ...document.app,
+      modules,
+      states: document.states,
+      registry: document.registry,
+      fixtures: document.fixtures,
+    },
+    { sourceByPath },
+    true,
+  )
+  linker.index()
+  linker.imports()
+  linker.references()
+  linker.registryChecks()
+  if (linker.diagnostics.length > 0) return fragmentFailure(linker.diagnostics, sourceOrder)
+  linker.checkFragmentTemplates()
+  if (linker.diagnostics.length > 0) return fragmentFailure(linker.diagnostics, sourceOrder)
+  linker.expandAll(document.app.entry, document.app)
+  linker.semantics()
+  return linker.diagnostics.length > 0
+    ? fragmentFailure(linker.diagnostics, sourceOrder)
+    : { ok: true, value: document, diagnostics: [] }
+}
+
 export function linkAppV4(bundle: AppBundle): AppResult<LinkedApp> {
   const data = typeof bundle === 'object' && bundle !== null ? bundles.get(bundle) : undefined
   if (data === undefined) return failed([diagnostic('WW_SCHEMA', 'app.untrusted-bundle')])
@@ -1839,7 +2021,7 @@ export function linkAppV4(bundle: AppBundle): AppResult<LinkedApp> {
   linker.references()
   linker.registryChecks()
   if (linker.diagnostics.length > 0) return failed(linker.diagnostics, sourceOrder)
-  linker.expandAll()
+  linker.expandAll(bundle.entry)
   linker.semantics()
   if (linker.diagnostics.length > 0) return failed(linker.diagnostics, sourceOrder)
   const sourceMap = linker.expanded.map((entry): SourceMapEntry => ({

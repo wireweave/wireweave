@@ -5,16 +5,40 @@
  * Checks that all attributes are valid for their respective components.
  */
 
+import {
+  validateV4Fragment,
+  type Diagnostic,
+  type FragmentValidationOptions,
+  type FragmentValidationResult,
+} from '../app/v4'
+import { collectParameterReferences } from '../ast/component-parameters'
+import { variantScope } from '../ast/filter-variant-scope'
 import type {
   WireframeDocument,
   AnyNode,
   ComponentDefinitionNode,
   ComponentUseNode,
 } from '../ast/types'
-import { collectParameterReferences } from '../ast/component-parameters'
-import { variantScope } from '../ast/filter-variant-scope'
-import { NODE_TYPE_MAP } from '../spec/components'
+import {
+  getErrors as getSyntaxErrors,
+  isValid as isSyntaxValid,
+  tryParseV4,
+  type ParseErrorInfo,
+} from '../parser'
+import type { ParsedDocument, V4ParseOptions } from '../parser/v4-types'
 import { VALID_ATTRIBUTE_NAMES } from '../spec/attributes'
+import { NODE_TYPE_MAP } from '../spec/components'
+
+export { validateV4Fragment }
+export type { FragmentValidationOptions, FragmentValidationResult }
+
+type FragmentMode = FragmentValidationOptions & { mode: 'fragment' }
+type FragmentSourceOptions = FragmentValidationOptions & V4ParseOptions
+
+function validateFragment(ast: ParsedDocument, options: FragmentMode): FragmentValidationResult {
+  if (options.mode !== 'fragment') throw new TypeError('Expected fragment validation mode')
+  return validateV4Fragment(ast, options)
+}
 
 /**
  * Validation error details
@@ -645,10 +669,18 @@ function checkComponentContracts(
  * @param options - Validation options
  * @returns Validation result with errors if invalid
  */
+export function validate(ast: ParsedDocument, options: FragmentMode): FragmentValidationResult
+export function validate(ast: WireframeDocument, options?: ValidationOptions): ValidationResult
 export function validate(
-  ast: WireframeDocument,
-  options: ValidationOptions = {},
-): ValidationResult {
+  ast: WireframeDocument | ParsedDocument,
+  options: ValidationOptions | FragmentMode = {},
+): ValidationResult | FragmentValidationResult {
+  return 'mode' in options
+    ? validateFragment(ast as ParsedDocument, options)
+    : validateLegacy(ast as WireframeDocument, options)
+}
+
+function validateLegacy(ast: WireframeDocument, options: ValidationOptions): ValidationResult {
   const errors: ValidationError[] = []
   const maxErrors = options.maxErrors ?? 100
 
@@ -794,8 +826,15 @@ function formatErrorSummary(errors: ValidationError[]): string {
  * @param ast - The parsed AST document
  * @returns true if all attributes are valid
  */
-export function isValidAst(ast: WireframeDocument): boolean {
-  return validate(ast, { stopOnFirstError: true }).valid
+export function isValidAst(ast: ParsedDocument, options: FragmentMode): boolean
+export function isValidAst(ast: WireframeDocument): boolean
+export function isValidAst(
+  ast: WireframeDocument | ParsedDocument,
+  options?: FragmentMode,
+): boolean {
+  return options === undefined
+    ? validateLegacy(ast as WireframeDocument, { stopOnFirstError: true }).valid
+    : validateFragment(ast as ParsedDocument, options).ok
 }
 
 /**
@@ -804,6 +843,34 @@ export function isValidAst(ast: WireframeDocument): boolean {
  * @param ast - The parsed AST document
  * @returns Array of validation errors
  */
-export function getValidationErrors(ast: WireframeDocument): ValidationError[] {
-  return validate(ast).errors
+export function getValidationErrors(
+  ast: ParsedDocument,
+  options: FragmentMode,
+): readonly Diagnostic[]
+export function getValidationErrors(ast: WireframeDocument): ValidationError[]
+export function getValidationErrors(
+  ast: WireframeDocument | ParsedDocument,
+  options?: FragmentMode,
+): ValidationError[] | readonly Diagnostic[] {
+  return options === undefined
+    ? validateLegacy(ast as WireframeDocument, {}).errors
+    : validateFragment(ast as ParsedDocument, options).diagnostics
+}
+
+/** Check source with the legacy parser by default or canonical fragment semantics at an explicit version. */
+export function isValid(source: string, options: FragmentSourceOptions): boolean
+export function isValid(source: string): boolean
+export function isValid(source: string, options?: FragmentSourceOptions): boolean {
+  return options === undefined ? isSyntaxValid(source) : getErrors(source, options).length === 0
+}
+
+export function getErrors(source: string, options: FragmentSourceOptions): readonly Diagnostic[]
+export function getErrors(source: string): ParseErrorInfo[]
+export function getErrors(
+  source: string,
+  options?: FragmentSourceOptions,
+): ParseErrorInfo[] | readonly Diagnostic[] {
+  if (options === undefined) return getSyntaxErrors(source)
+  const parsed = tryParseV4(source, options)
+  return parsed.ok ? validateV4Fragment(parsed.value, options).diagnostics : parsed.diagnostics
 }

@@ -101,9 +101,9 @@ program
 
 program
   .command('validate')
-  .argument('<file>', 'Path to a legacy source file or a canonical AppBundle JSON file')
-  .option('--strict', 'Reject unknown attributes')
-  .option('--language-version <version>', 'Select Wireweave 4.0.0 app validation')
+  .argument('<file>', 'Path to a wireframe source file or a canonical AppBundle JSON file')
+  .option('--strict', 'Select strict validation (implicit for V4)')
+  .option('--language-version <version>', 'Select Wireweave 4.0.0 validation')
   .addOption(new Option('--mode <mode>', 'Validation mode').choices(['fragment', 'app']))
   .option(
     '--module-source <id=path>',
