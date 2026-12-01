@@ -1,9 +1,9 @@
-import { Command } from 'commander'
+import { Command, Option } from 'commander'
 import { loginCommand } from './commands/login.js'
 import { whoamiCommand } from './commands/whoami.js'
 import { logoutCommand } from './commands/logout.js'
 import { renderCommand } from './commands/render.js'
-import { parseCommand } from './commands/parse.js'
+import { parseCommand, type ParseCommandOptions } from './commands/parse.js'
 import { validateCommand } from './commands/validate.js'
 import { listComponentsCommand } from './commands/list-components.js'
 import { analyzeCommand } from './commands/analyze.js'
@@ -75,12 +75,24 @@ program
 
 program
   .command('parse')
-  .argument('<file>', 'Path to a .wf or .wireframe file')
+  .argument('<file>', 'Path to a .wf or .wireframe file, or - for V4 stdin')
   .option('--language-version <version>', 'Select canonical Wireweave 4.0.0 parsing')
+  .addOption(
+    new Option('--format <format>', 'Output format (summary requires V4)').choices([
+      'json',
+      'summary',
+    ]),
+  )
+  .option('--diagnostics <path>', 'Write V4 diagnostics to a new JSON file')
   .description('Parse a wireframe file and print its AST as JSON (local — no network)')
-  .action(async (file: string, opts: { languageVersion?: string }) => {
-    process.exitCode = await parseCommand({ file, languageVersion: opts.languageVersion })
-  })
+  .action(
+    async (
+      file: string,
+      opts: Pick<ParseCommandOptions, 'languageVersion' | 'format' | 'diagnostics'>,
+    ) => {
+      process.exitCode = await parseCommand({ file, ...opts })
+    },
+  )
 
 program
   .command('validate')

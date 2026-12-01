@@ -11,14 +11,19 @@
 Run `wireweave parse design.wf` or `wireweave validate design.wf --strict` in a terminal. In this checkout, use `node packages/cli/dist/index.js` in place of the installed `wireweave` executable.
 
 Run `wireweave parse design.wf --language-version 4.0.0` for the canonical V4
-document. Authored V4 errors return status 2 and a JSON diagnostic array on stderr.
+document, or pass `-` to read UTF-8 from stdin. Authored V4 errors return status 2
+and a JSON diagnostic array on stderr. Use `--diagnostics <path>` to write
+that array to a new file and `--format summary` for a human-readable view.
+The V4 reader applies Core's 64 MiB whole-source ceiling.
 
 ## Driving it with verify-local-tools
 
 Run `node scripts/verify-local-tools.mjs doctor`, then `node scripts/verify-local-tools.mjs drive parse`. The helper writes `page "Harness proof" { text "Saved proof" button "Continue" }` to a fresh `.wf` file. The real CLI must return one page with that title and text, reject `page { ??? }` with status 1, and report one page for strict validation. Inspect `parsed.json` and `commands.json` in the printed proof directory.
 
-The same check compares the built CLI's V4 AST and malformed-source
-diagnostics with the public Core parser. Inspect `parsed-v4.json` and
+The same check compares the built CLI's V4 AST and malformed-source diagnostics
+with the public Core parser. It checks file and stdin equivalence with a BOM,
+CRLF and Unicode, rejects malformed UTF-8 and oversized input, and verifies
+the diagnostic file and summary options. Inspect `parsed-v4.json` and
 `commands.json` for those results.
 
 ## Gotchas
