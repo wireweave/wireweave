@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.0.0-beta.42
+
+### Patch Changes
+
+- [#90](https://github.com/wireweave/wireweave/pull/90) [`c5f18e1`](https://github.com/wireweave/wireweave/commit/c5f18e1314c7f7a43dba769166828c7029182f31) Thanks [@Seungwoo321](https://github.com/Seungwoo321)! - Export deterministic V4 parse location sidecars for file and stdin input. Link the CLI contract from the Core tooling resource.
+
 ## 4.0.0-beta.41
 
 ### Patch Changes
