@@ -433,17 +433,26 @@ class Linker {
   source(node: object): V4SourceSpan {
     return this.data.sourceByPath.get(this.pathByNode.get(node) ?? '') ?? sourceOf(node)
   }
-  error(code: string, key: string, node?: object, details: JsonObject = {}): void {
-    this.diagnostics.push(
-      diagnostic(
-        code,
-        key,
-        node === undefined ? undefined : this.source(node),
-        details,
-        code === 'WW_SCHEMA' ? 'schema' : this.semanticPhase ? 'semantic' : 'link',
-        node === undefined ? '' : (this.pathByNode.get(node) ?? ''),
-      ),
+  error(
+    code: string,
+    key: string,
+    node?: object,
+    details: JsonObject = {},
+    related?: V4SourceSpan,
+  ): void {
+    const issue = diagnostic(
+      code,
+      key,
+      node === undefined ? undefined : this.source(node),
+      details,
+      code === 'WW_SCHEMA' ? 'schema' : this.semanticPhase ? 'semantic' : 'link',
+      node === undefined ? '' : (this.pathByNode.get(node) ?? ''),
     )
+    if (related !== undefined) {
+      const { sourceId, start, end } = related
+      issue.related.push({ sourceId, start, end })
+    }
+    this.diagnostics.push(issue)
   }
   key(namespace: string, kind: string, id: string): string {
     return `${namespace}/${kind}/${id}`
@@ -964,7 +973,7 @@ class Linker {
         for (const name of Object.keys(node.inputs))
           if (!parameters.some((parameter) => parameter.id === name))
             this.error('WW_PARAMETER', 'app.unknown-argument', node, { name })
-        for (const parameter of parameters) {
+        for (const [index, parameter] of parameters.entries()) {
           const input = node.inputs[parameter.id]
           const value =
             input === undefined
@@ -972,12 +981,18 @@ class Linker {
               : 'literal' in input
                 ? input.literal
                 : context.bindings[input.param]
-          if (!matchesType(value, parameter.type))
-            this.error('WW_PARAMETER', 'app.argument-type', node, {
-              name: parameter.id,
-              type: parameter.type,
-            })
-          else Object.defineProperty(bindings, parameter.id, { value, enumerable: true })
+          if (!matchesType(value, parameter.type)) {
+            const declaration = this.data.sourceByPath.get(
+              `${this.pathByNode.get(target.definition)}/parameters/${index}`,
+            )
+            this.error(
+              'WW_PARAMETER',
+              'app.argument-type',
+              node,
+              { name: parameter.id, type: parameter.type },
+              declaration,
+            )
+          } else Object.defineProperty(bindings, parameter.id, { value, enumerable: true })
         }
         const slots = new Set<string>()
         this.walk(
