@@ -1,5 +1,11 @@
 # @wireweave/cli
 
+## 0.2.0-beta.43
+
+### Patch Changes
+
+- [#87](https://github.com/wireweave/wireweave/pull/87) [`6e73a37`](https://github.com/wireweave/wireweave/commit/6e73a3790ad9bc032fec3b4824a1b7c1910031e6) Thanks [@Seungwoo321](https://github.com/Seungwoo321)! - Compile a verified V4 AppBundle to standalone HTML or export it to static SVG with explicitly selected module files. Keep single-source V4 SVG export available.
+
 ## 0.2.0-beta.42
 
 ### Patch Changes

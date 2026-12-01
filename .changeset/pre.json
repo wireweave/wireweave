@@ -18,6 +18,7 @@
     "agent-prompts-interaction-wiring",
     "agent-prompts-mit-notice",
     "agent-prompts-test-boundary",
+    "cli-app-bundle",
     "core-a11y-icons",
     "core-accessible-shell-gutters",
     "core-anchor-navigation",
