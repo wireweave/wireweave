@@ -8,6 +8,7 @@ allowBuilds:
 
 # Patched compatible transitive dependencies for upstream-pinned development tools.
 overrides:
+  'cross-spawn@>=7.0.0 <7.1.0': '7.1.0'
   'esbuild@>=0.27.3 <0.28.1': '^0.28.2'
   'vite@>=7.0.0 <7.3.7': '^7.3.8'
   'monaco-editor>dompurify': '^3.4.17'
