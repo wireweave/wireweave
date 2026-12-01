@@ -54,10 +54,16 @@ function doctor() {
   assert.ok(existsSync(cli), 'Missing built CLI; run pnpm install --frozen-lockfile and pnpm build')
   const freshness = execute([join(root, 'scripts/dist-freshness-gate.mjs'), '--check'])
   assert.equal(freshness.status, 0, freshness.stderr || freshness.stdout)
-  const version = execute([cli, '--version'])
-  assert.equal(version.status, 0, version.stderr)
-  assert.ok(version.stdout.trim(), 'CLI did not report a version')
-  return { node: process.version, cliVersion: version.stdout.trim(), freshness: freshness.stdout }
+  const { version: cliVersion } = JSON.parse(
+    readFileSync(join(root, 'packages/cli/package.json'), 'utf8'),
+  )
+  for (const option of ['--version', '-V']) {
+    const version = execute([cli, option], join(root, 'packages/core'))
+    assert.equal(version.status, 0, version.stderr)
+    assert.equal(version.stdout, `${cliVersion}\n`, `CLI ${option} must match its package manifest`)
+    assert.equal(version.stderr, '')
+  }
+  return { node: process.version, cliVersion, freshness: freshness.stdout }
 }
 
 function verifyBundleCli(run, scratch, evidence, fixture) {
