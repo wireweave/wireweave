@@ -84,11 +84,16 @@ program
     ]),
   )
   .option('--diagnostics <path>', 'Write V4 diagnostics to a new JSON file')
+  .option('--include-locations', 'Include a V4 location sidecar at --locations-output')
+  .option('--locations-output <path>', 'Write the sidecar requested by --include-locations')
   .description('Parse a wireframe file and print its AST as JSON (local — no network)')
   .action(
     async (
       file: string,
-      opts: Pick<ParseCommandOptions, 'languageVersion' | 'format' | 'diagnostics'>,
+      opts: Pick<
+        ParseCommandOptions,
+        'languageVersion' | 'format' | 'diagnostics' | 'includeLocations' | 'locationsOutput'
+      >,
     ) => {
       process.exitCode = await parseCommand({ file, ...opts })
     },

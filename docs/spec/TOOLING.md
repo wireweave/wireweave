@@ -174,7 +174,7 @@ All local commands accept `--language-version 4.0.0`, `--format json|summary`, `
 
 | Command                 | Required input                    | Output/options                                                                                                        |
 | ----------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| parse                   | source file or `-` for stdin      | canonical parsed JSON; `--include-locations` adds a sidecar map                                                       |
+| parse                   | source file or `-` for stdin      | canonical parsed JSON; `--include-locations --locations-output <path>` requests the [V4 location sidecar]             |
 | format                  | source file                       | canonical DSL; `--check` compares bytes without writing; `--write` uses guarded atomic output                         |
 | validate                | source file or app bundle         | `--mode fragment\|app`; unknown attributes are errors; `--strict` explicitly selects the same strict behavior         |
 | render                  | source file                       | `--output`, `--profile neutral-fragment`, `--full-document`; static scope is recorded                                 |
@@ -188,6 +188,8 @@ All local commands accept `--language-version 4.0.0`, `--format json|summary`, `
 | export-svg              | source/bundle                     | fixed board/viewport selection and manifest; no interactive claim                                                     |
 | export-figma            | source/bundle plus target mapping | mapping JSON and loss report; no external Figma mutation                                                              |
 | login / whoami / logout | selected service profile          | auth state only; credentials stay in host secret storage; whoami masks them                                           |
+
+[V4 location sidecar]: CLI-PARSE-LOCATIONS.md
 
 `--theme light|dark` on static/documentation output selects neutral surfaces (light: white surface/#18181b text; dark: #18181b surface/#fafafa text/#a1a1aa muted and border); it cannot inject brand tokens or change behavior. Strict app output uses its profile, and conflicting theme flags error. Exit codes are 0 success, 1 environment/I/O/internal failure, 2 language/schema/semantic rejection, 3 independent UX gate failure, 4 unsupported capability/version, 130 cancelled. Errors never emit an apparently complete app to stdout.
 

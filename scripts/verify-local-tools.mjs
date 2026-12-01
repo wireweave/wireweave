@@ -9,6 +9,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   truncateSync,
   writeFileSync,
 } from 'node:fs'
@@ -211,7 +212,7 @@ if (command === 'doctor') {
       assert.deepEqual(document.app.entry, fixture.value.entry)
 
       const exactSource =
-        '\uFEFF' + fixture.source.replace('Catalog', '한글').replaceAll('\n', '\r\n')
+        '\uFEFF' + fixture.source.replace('Catalog', '한글 😀').replaceAll('\n', '\r\n')
       const exactInput = join(scratch, 'bytes.wf')
       const flags = ['--language-version', languageVersion]
       const exactBytes = Buffer.from(exactSource, 'utf8')
@@ -227,6 +228,95 @@ if (command === 'doctor') {
         tryParseV4(exactSource, { languageVersion }).value,
       )
       assert.deepEqual(readFileSync(exactInput), exactBytes)
+
+      const locationsFile = join(scratch, 'locations.json')
+      const stdinLocations = join(scratch, 'stdin-locations.json')
+      const locationFlags = [...flags, '--include-locations', '--locations-output']
+      const located = run('parse', exactInput, ...locationFlags, locationsFile)
+      assert.equal(located.status, 0, located.stderr)
+      assert.equal(located.stdout, fileBytes.stdout)
+      const piped = runWithInput(exactBytes, 'parse', '-', ...locationFlags, stdinLocations)
+      assert.equal(piped.status, 0, piped.stderr)
+      assert.equal(piped.stdout, located.stdout)
+      const sidecar = readFileSync(locationsFile, 'utf8')
+      assert.equal(readFileSync(stdinLocations, 'utf8'), sidecar)
+      const map = JSON.parse(sidecar)
+      const keys = [
+        'astDigest',
+        'authoredId',
+        'end',
+        'endColumn',
+        'endLine',
+        'locations',
+        'pointer',
+        'schemaVersion',
+        'sourceByteLength',
+        'sourceDigest',
+        'start',
+        'startColumn',
+        'startLine',
+      ]
+      assert.equal(sidecar, `${JSON.stringify(map, keys.sort())}\n`)
+      const sha256 = (value) => `sha256:${createHash('sha256').update(value).digest('hex')}`
+      assert.equal(map.schemaVersion, '1.0.0')
+      assert.equal(map.sourceByteLength, exactBytes.length)
+      assert.equal(map.sourceDigest, sha256(exactBytes))
+      assert.equal(map.astDigest, sha256(located.stdout))
+      const pointers = map.locations.map(({ pointer }) => pointer)
+      assert.deepEqual(pointers, [...new Set(pointers)].sort())
+      const { getV4SourceSpan } = require('@wireweave/core/parser')
+      const parsedExact = tryParseV4(exactSource, { languageVersion }).value
+      const expectedPage = getV4SourceSpan(parsedExact.modules[0].definitions[0])
+      const mappedPage = map.locations.find(({ pointer }) => pointer === '/modules/0/definitions/0')
+      const { sourceId: _sourceId, ...span } = expectedPage
+      assert.deepEqual(mappedPage, { pointer: '/modules/0/definitions/0', ...span })
+      assert.equal(exactSource.slice(mappedPage.start, mappedPage.end).startsWith('page'), true)
+      assert.equal(pointers.includes('/modules/0/definitions/0/label'), false)
+      assert.equal(sidecar.includes(scratch), false)
+      const existingFile = statSync(locationsFile, { bigint: true })
+      const retry = run('parse', exactInput, ...locationFlags, locationsFile)
+      assert.equal(retry.status, 0, retry.stderr)
+      assert.equal(retry.stdout, located.stdout)
+      assert.equal(readFileSync(locationsFile, 'utf8'), sidecar)
+      const reusedFile = statSync(locationsFile, { bigint: true })
+      assert.equal(reusedFile.ino, existingFile.ino)
+      assert.equal(reusedFile.mtimeNs, existingFile.mtimeNs)
+      const conflictDiagnostics = join(scratch, 'conflict-diagnostics.json')
+      const conflict = run(
+        'parse',
+        v4,
+        ...locationFlags,
+        locationsFile,
+        '--diagnostics',
+        conflictDiagnostics,
+      )
+      assert.equal(conflict.status, 1, conflict.stderr)
+      assert.equal(conflict.stdout, '')
+      assert.equal(conflict.stderr.includes(scratch), false)
+      assert.equal(readFileSync(locationsFile, 'utf8'), sidecar)
+      assert.deepEqual(JSON.parse(readFileSync(conflictDiagnostics, 'utf8')), [])
+      const existingVersion = join(scratch, 'existing-version.json')
+      const previousSidecar = `${JSON.stringify({ ...map, schemaVersion: '2.0.0' })}\n`
+      writeFileSync(existingVersion, previousSidecar)
+      const versionConflict = run('parse', exactInput, ...locationFlags, existingVersion)
+      assert.equal(versionConflict.status, 1, versionConflict.stderr)
+      assert.equal(versionConflict.stdout, '')
+      assert.equal(readFileSync(existingVersion, 'utf8'), previousSidecar)
+      const rejectedLocations = join(scratch, 'rejected-locations.json')
+      const rejectedDiagnostics = join(scratch, 'rejected-diagnostics.json')
+      const rejectedWithLocations = run(
+        'parse',
+        invalidV4,
+        ...locationFlags,
+        rejectedLocations,
+        '--diagnostics',
+        rejectedDiagnostics,
+      )
+      assert.equal(rejectedWithLocations.status, 2, rejectedWithLocations.stderr)
+      assert.equal(rejectedWithLocations.stdout, '')
+      assert.equal(existsSync(rejectedLocations), false)
+      assert.equal(JSON.parse(readFileSync(rejectedDiagnostics, 'utf8'))[0].code, 'WW_SYNTAX')
+      writeFileSync(join(evidence, 'parse-locations.json'), sidecar)
 
       const malformedEncoding = Buffer.concat([
         Buffer.from('language "4.0.0"\npage "'),

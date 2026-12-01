@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PassThrough } from 'node:stream'
+import { PassThrough, Writable } from 'node:stream'
 import { parseCommand } from './parse.js'
 
 interface TestEnv {
@@ -76,5 +76,48 @@ describe('parseCommand', () => {
 
     expect(code).toBe(1)
     expect(env.readStderr()).toMatch(/parse failed/)
+  })
+
+  it('keeps completed diagnostic and location files if stdout fails', async () => {
+    const file = path.join(env.workDir, 'home.wf')
+    const diagnostics = path.join(env.workDir, 'diagnostics.json')
+    const locationsOutput = path.join(env.workDir, 'locations.json')
+    await fs.writeFile(file, 'language "4.0.0"\npage "Home" {}\n')
+    const stdout = new Writable({
+      write(_chunk, _encoding, callback) {
+        callback(new Error('output is closed'))
+      },
+    })
+    const code = await parseCommand({
+      file,
+      languageVersion: '4.0.0',
+      includeLocations: true,
+      diagnostics,
+      locationsOutput,
+      stdout,
+      stderr: env.stderr,
+    })
+    expect(code).toBe(1)
+    expect(env.readStderr()).toContain('cannot write AST to stdout')
+    expect(await fs.readFile(diagnostics, 'utf8')).toBe('[]\n')
+    expect(await fs.readFile(locationsOutput, 'utf8')).toContain('"schemaVersion":"1.0.0"')
+  })
+
+  it('requires distinct diagnostics and sidecar destinations before writing', async () => {
+    const file = path.join(env.workDir, 'home.wf')
+    const output = path.join(env.workDir, 'output.json')
+    await fs.writeFile(file, 'language "4.0.0"\npage "Home" {}\n')
+    const code = await parseCommand({
+      file,
+      languageVersion: '4.0.0',
+      includeLocations: true,
+      diagnostics: output,
+      locationsOutput: output,
+      stdout: env.stdout,
+      stderr: env.stderr,
+    })
+    expect(code).toBe(1)
+    expect(env.readStdout()).toBe('')
+    await expect(fs.readFile(output)).rejects.toMatchObject({ code: 'ENOENT' })
   })
 })
