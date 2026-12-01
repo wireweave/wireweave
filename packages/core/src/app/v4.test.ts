@@ -592,6 +592,34 @@ describe('the actual exported document', () => {
     dom.window.close()
   })
 
+  it('locates the caller and imported parameter for an argument type error', () => {
+    const fixture = corpus.valid.find((entry) => entry.id === 'imported-shell-component')!
+    const shared = fixture.moduleSources.shared.replace(/\n/gu, '\r\n')
+    const main = fixture.moduleSources.main
+      .replace(hash(fixture.moduleSources.shared), hash(shared))
+      .replace('name="Order",count=3', 'name="주문 😀",count="three"')
+    const caller = parse(main, { languageVersion: '4.0.0', sourceId: 'saved/checkout.wf' })
+    const library = parse(shared, { languageVersion: '4.0.0', sourceId: 'saved/reusable.wf' })
+    const input = value(
+      createAppBundle([caller, library], {
+        ...options(caller, main),
+        entry: { namespace: 'main', id: 'home' },
+        moduleSources: { main, shared },
+      }),
+    )
+    const result = linkAndCompileApp(input)
+    failure(result, 'WW_PARAMETER')
+    const issue = result.diagnostics.find((item) => item.messageKey === 'app.argument-type')!
+    expect(issue.sourceId).toBe('main.wf')
+    expect(main.slice(issue.start, issue.end)).toContain(
+      'use Summary(name="주문 😀",count="three")',
+    )
+    const start = shared.indexOf('count:number')
+    expect(issue.related).toEqual([
+      { sourceId: 'shared.wf', start, end: start + 'count:number'.length },
+    ])
+  })
+
   it('retains one imported shell and the caller-owned fill source identity', () => {
     const fixture = corpus.valid.find((fixture) => fixture.id === 'imported-shell-component')!
     const artifact = value(renderSite(bundle(fixture.source)))
