@@ -57,49 +57,57 @@ function doctor() {
   const { version: cliVersion } = JSON.parse(
     readFileSync(join(root, 'packages/cli/package.json'), 'utf8'),
   )
-  for (const option of ['--version', '-V']) {
-    const version = execute([cli, option], join(root, 'packages/core'))
-    assert.equal(version.status, 0, version.stderr)
-    assert.equal(version.stdout, `${cliVersion}\n`, `CLI ${option} must match its package manifest`)
-    assert.equal(version.stderr, '')
-  }
   const caller = join(root, 'packages/core')
-  const detailed = execute([cli, 'version', '--format', 'json'], caller)
+  const shortVersion = execute([cli, '-V'], caller)
+  assert.equal(shortVersion.status, 0, shortVersion.stderr)
+  assert.equal(shortVersion.stdout, `${cliVersion}\n`, 'CLI -V must match its package manifest')
+  assert.equal(shortVersion.stderr, '')
+
+  const detailed = execute([cli, '--version'], caller)
   assert.equal(detailed.status, 0, detailed.stderr)
   assert.equal(detailed.stderr, '')
-  const toolchainVersions = JSON.parse(detailed.stdout)
+  const runtimeDigest = /^Runtime digest: (sha256:[0-9a-f]{64})$/mu.exec(detailed.stdout)?.[1]
+  assert.ok(runtimeDigest, 'CLI --version must report its runtime SHA-256 digest')
   const { version: coreVersion } = JSON.parse(readFileSync(join(caller, 'package.json'), 'utf8'))
   const schema = JSON.parse(readFileSync(join(root, 'docs/spec/schema.json'), 'utf8'))
   const { languageVersion, schemaVersion } = schema.$defs.ParsedDocument.properties
-  const { runtime } = toolchainVersions
-  assert.match(runtime.digest, /^sha256:[0-9a-f]{64}$/u)
-  assert.deepEqual(toolchainVersions, {
+  const runtime = { executionScope: 'standard-1', digest: runtimeDigest }
+  assert.equal(
+    detailed.stdout,
+    [
+      `CLI: ${cliVersion}`,
+      `Core: ${coreVersion}`,
+      `Language: ${languageVersion.const}`,
+      `Schema: ${schemaVersion.const}`,
+      `Runtime profile: ${runtime.executionScope}`,
+      `Runtime digest: ${runtime.digest}`,
+      '',
+    ].join('\n'),
+  )
+  const help = execute([cli, '--help'], caller)
+  assert.equal(help.status, 0, help.stderr)
+  assert.equal(help.stderr, '')
+  assert.match(help.stdout, /-V\s+output the installed CLI version/u)
+  assert.match(help.stdout, /--version\s+output detailed toolchain versions/u)
+  assert.match(help.stdout, /^ {2}compile [^\n]+/mu)
+  assert.doesNotMatch(help.stdout, /^ {2}version(?:\s|$)/mu)
+  const unsupported = execute([cli, 'version', '--format', 'json'], caller)
+  assert.notEqual(unsupported.status, 0)
+  assert.equal(unsupported.stdout, '')
+  assert.match(unsupported.stderr, /unknown command 'version'/u)
+
+  return {
+    node: process.version,
     cliVersion,
-    coreVersion,
-    languageVersion: languageVersion.const,
-    schemaVersion: schemaVersion.const,
-    runtime: { executionScope: 'standard-1', digest: runtime.digest },
-  })
-  const summary = [
-    `CLI: ${cliVersion}`,
-    `Core: ${coreVersion}`,
-    `Language: ${languageVersion.const}`,
-    `Schema: ${schemaVersion.const}`,
-    'Runtime profile: standard-1',
-    `Runtime digest: ${runtime.digest}`,
-    '',
-  ].join('\n')
-  for (const flags of [[], ['--format', 'summary']]) {
-    const result = execute([cli, 'version', ...flags], caller)
-    assert.equal(result.status, 0, result.stderr)
-    assert.equal(result.stdout, summary)
-    assert.equal(result.stderr, '')
+    toolchainVersions: {
+      cliVersion,
+      coreVersion,
+      languageVersion: languageVersion.const,
+      schemaVersion: schemaVersion.const,
+      runtime,
+    },
+    freshness: freshness.stdout,
   }
-  const invalid = execute([cli, 'version', '--format', 'yaml'], caller)
-  assert.notEqual(invalid.status, 0)
-  assert.equal(invalid.stdout, '')
-  assert.match(invalid.stderr, /--format/u)
-  return { node: process.version, cliVersion, toolchainVersions, freshness: freshness.stdout }
 }
 
 function verifyBundleCli(run, scratch, evidence, fixture) {

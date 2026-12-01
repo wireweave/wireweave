@@ -3,4 +3,4 @@
 '@wireweave/cli': patch
 ---
 
-Report installed CLI and Core versions, canonical language and schema versions, and the bundled app runtime identity with `wireweave version` or `wireweave version --format json`. The short version flags retain their single-line package version output.
+Report the installed CLI and Core versions, canonical language and schema versions, and the bundled app runtime profile and digest with `wireweave --version`. Use `wireweave -V` for the installed CLI version on one line.

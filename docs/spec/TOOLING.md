@@ -168,13 +168,12 @@ Transport request IDs identify delivery; idempotency keys identify repeatable ef
 
 ## 4. CLI
 
-The binary is `wireweave`. Node >=22.22.2 and the exact package version in the installed ToolchainProfile are required. `--version` and `-V` print the installed CLI package version on one line. `--help` prints the command catalog. Installation can use `npm install --global @wireweave/cli@<pinned-version>` or an installed package manager lockfile. Angle-bracket values denote user-supplied versions, not literal shell arguments.
+The binary is `wireweave`. Node >=22.22.2 and the exact package version in the installed ToolchainProfile are required. `--version` prints tool, Core, language, schema and runtime versions; `--help` prints the catalog for those versions. Installation can use `npm install --global @wireweave/cli@<pinned-version>` or an installed package manager lockfile. Angle-bracket values denote user-supplied versions, not literal shell arguments.
 
-Local source-processing commands accept `--language-version 4.0.0`, `--format json|summary`, `--diagnostics <path>` and a byte-limit profile. Diagnostic output goes to stderr unless a file is selected; successful primary output goes to stdout or `--output`. Multiple input globs expand before Core execution, are sorted by normalized relative path and are recorded in the input manifest.
+All local commands accept `--language-version 4.0.0`, `--format json|summary`, `--diagnostics <path>` and a byte-limit profile. Diagnostic output goes to stderr unless a file is selected; successful primary output goes to stdout or `--output`. Multiple input globs expand before Core execution, are sorted by normalized relative path and are recorded in the input manifest.
 
 | Command                 | Required input                    | Output/options                                                                                                        |
 | ----------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| version                 | none                              | installed CLI and Core versions, language/schema versions, and app runtime identity, with `--format json\|summary`    |
 | parse                   | source file or `-` for stdin      | canonical parsed JSON; `--include-locations --locations-output <path>` requests the [V4 location sidecar]             |
 | format                  | source file                       | canonical DSL; `--check` compares bytes without writing; `--write` uses guarded atomic output                         |
 | validate                | source file or app bundle         | `--mode fragment\|app`; unknown attributes are errors; `--strict` explicitly selects the same strict behavior         |
@@ -189,13 +188,6 @@ Local source-processing commands accept `--language-version 4.0.0`, `--format js
 | export-svg              | source/bundle                     | fixed board/viewport selection and manifest; no interactive claim                                                     |
 | export-figma            | source/bundle plus target mapping | mapping JSON and loss report; no external Figma mutation                                                              |
 | login / whoami / logout | selected service profile          | auth state only; credentials stay in host secret storage; whoami masks them                                           |
-
-`wireweave version` defaults to the human-readable summary. The JSON report has
-`cliVersion`, `coreVersion`, `languageVersion`, `schemaVersion` and
-`runtime: { executionScope, digest }`. The runtime execution scope is the
-profile defined by [RUNTIME.md](RUNTIME.md), and its digest identifies the
-exact bundled app runtime bytes used by Core's AppArtifact. The report is
-local and requires neither a project nor an account.
 
 [V4 location sidecar]: CLI-PARSE-LOCATIONS.md
 
