@@ -19,13 +19,7 @@ import type {
   ComponentDefinitionNode,
   ComponentUseNode,
 } from '../ast/types'
-import {
-  getErrors as getSyntaxErrors,
-  isValid as isSyntaxValid,
-  tryParseV4,
-  type ParseErrorInfo,
-} from '../parser'
-import type { ParsedDocument, V4ParseOptions } from '../parser/v4-types'
+import type { ParsedDocument } from '../parser/v4-types'
 import { VALID_ATTRIBUTE_NAMES } from '../spec/attributes'
 import { NODE_TYPE_MAP } from '../spec/components'
 
@@ -33,7 +27,6 @@ export { validateV4Fragment }
 export type { FragmentValidationOptions, FragmentValidationResult }
 
 type FragmentMode = FragmentValidationOptions & { mode: 'fragment' }
-type FragmentSourceOptions = FragmentValidationOptions & V4ParseOptions
 
 function validateFragment(ast: ParsedDocument, options: FragmentMode): FragmentValidationResult {
   if (options.mode !== 'fragment') throw new TypeError('Expected fragment validation mode')
@@ -855,22 +848,4 @@ export function getValidationErrors(
   return options === undefined
     ? validateLegacy(ast as WireframeDocument, {}).errors
     : validateFragment(ast as ParsedDocument, options).diagnostics
-}
-
-/** Check source with the legacy parser by default or canonical fragment semantics at an explicit version. */
-export function isValid(source: string, options: FragmentSourceOptions): boolean
-export function isValid(source: string): boolean
-export function isValid(source: string, options?: FragmentSourceOptions): boolean {
-  return options === undefined ? isSyntaxValid(source) : getErrors(source, options).length === 0
-}
-
-export function getErrors(source: string, options: FragmentSourceOptions): readonly Diagnostic[]
-export function getErrors(source: string): ParseErrorInfo[]
-export function getErrors(
-  source: string,
-  options?: FragmentSourceOptions,
-): ParseErrorInfo[] | readonly Diagnostic[] {
-  if (options === undefined) return getSyntaxErrors(source)
-  const parsed = tryParseV4(source, options)
-  return parsed.ok ? validateV4Fragment(parsed.value, options).diagnostics : parsed.diagnostics
 }

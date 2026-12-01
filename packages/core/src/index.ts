@@ -27,7 +27,6 @@ export * from './spec'
 
 // Validation
 export * from './validation'
-export { getErrors, isValid } from './validation'
 
 // Diff (comparison between wireframes)
 export * from './diff'
