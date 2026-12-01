@@ -1,8 +1,17 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict'
+import { Buffer } from 'node:buffer'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  truncateSync,
+  writeFileSync,
+} from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
@@ -18,9 +27,10 @@ assert.ok(
 )
 assert.ok(features.includes(feature), `Unknown feature: ${feature}`)
 
-function execute(args, cwd = root) {
+function execute(args, cwd = root, input) {
   const result = spawnSync(process.execPath, args, {
     cwd,
+    input,
     encoding: 'utf8',
     timeout: 30_000,
     maxBuffer: 4 * 1024 * 1024,
@@ -150,11 +160,12 @@ if (command === 'doctor') {
     ...health,
     checks: [],
   }
-  const run = (...args) => {
-    const result = execute([cli, ...args], scratch)
+  const runWithInput = (input, ...args) => {
+    const result = execute([cli, ...args], scratch, input)
     transcript.push(result)
     return result
   }
+  const run = (...args) => runWithInput(undefined, ...args)
   const input = join(scratch, 'proof.wf')
   const source = 'page "Harness proof" { text "Saved proof" button "Continue" }\n'
   try {
@@ -177,6 +188,114 @@ if (command === 'doctor') {
       assert.match(valid.stdout, /pages: 1/)
       writeFileSync(join(evidence, 'parsed.json'), parsed.stdout)
       report.checks.push('parse valid DSL, reject invalid DSL, strict validation')
+
+      const v4 = join(scratch, 'v4.wf')
+      const invalidV4 = join(scratch, 'invalid-v4.wf')
+      const corpus = JSON.parse(readFileSync(join(root, 'docs/spec/examples.json'), 'utf8'))
+      const fixture = corpus.valid.find((item) => item.id === 'minimal-navigation')
+      assert.ok(fixture, 'Canonical minimal-navigation fixture is required')
+      writeFileSync(v4, fixture.source)
+      const malformedSource = fixture.source.trimEnd().slice(0, -1)
+      writeFileSync(invalidV4, malformedSource)
+      const require = createRequire(join(root, 'packages/cli/package.json'))
+      const { tryParseV4 } = require('@wireweave/core/parser')
+      const languageVersion = '4.0.0'
+      const parseV4 = (file) => run('parse', file, '--language-version', languageVersion)
+      const v4Parsed = parseV4(v4)
+      assert.equal(v4Parsed.status, 0, v4Parsed.stderr)
+      assert.equal(v4Parsed.stderr, '')
+      const expected = tryParseV4(fixture.source, { sourceId: 'v4.wf', languageVersion })
+      assert.equal(expected.ok, true)
+      const document = JSON.parse(v4Parsed.stdout)
+      assert.deepEqual(document, expected.value)
+      assert.deepEqual(document.app.entry, fixture.value.entry)
+
+      const exactSource =
+        '\uFEFF' + fixture.source.replace('Catalog', '한글').replaceAll('\n', '\r\n')
+      const exactInput = join(scratch, 'bytes.wf')
+      const flags = ['--language-version', languageVersion]
+      const exactBytes = Buffer.from(exactSource, 'utf8')
+      writeFileSync(exactInput, exactBytes)
+      const fileBytes = parseV4(exactInput)
+      const stdinBytes = runWithInput(exactBytes, 'parse', '-', ...flags, '--format', 'json')
+      assert.equal(stdinBytes.status, 0, stdinBytes.stderr)
+      assert.equal(stdinBytes.stderr, '')
+      assert.equal(fileBytes.status, 0, fileBytes.stderr)
+      assert.equal(stdinBytes.stdout, fileBytes.stdout)
+      assert.deepEqual(
+        JSON.parse(stdinBytes.stdout),
+        tryParseV4(exactSource, { languageVersion }).value,
+      )
+      assert.deepEqual(readFileSync(exactInput), exactBytes)
+
+      const malformedEncoding = Buffer.concat([
+        Buffer.from('language "4.0.0"\npage "'),
+        Uint8Array.of(0xff),
+        Buffer.from('" {}\n'),
+      ])
+      const corruptFile = join(scratch, 'invalid-encoding.wf')
+      writeFileSync(corruptFile, malformedEncoding)
+      for (const result of [
+        parseV4(corruptFile),
+        runWithInput(malformedEncoding, 'parse', '-', ...flags),
+      ]) {
+        assert.equal(result.status, 2, result.stderr)
+        assert.equal(result.stdout, '')
+        assert.equal(JSON.parse(result.stderr)[0].code, 'WW_ENCODING')
+      }
+      assert.deepEqual(readFileSync(corruptFile), malformedEncoding)
+      const oversized = join(scratch, 'oversized.wf')
+      writeFileSync(oversized, '')
+      truncateSync(oversized, 64 * 1024 * 1024 + 1)
+      const limited = parseV4(oversized)
+      assert.equal(limited.status, 2, limited.stderr)
+      assert.equal(limited.stdout, '')
+      assert.equal(JSON.parse(limited.stderr)[0].code, 'WW_LIMIT')
+
+      const v4Rejected = parseV4(invalidV4)
+      assert.equal(v4Rejected.status, 2, v4Rejected.stderr)
+      assert.equal(v4Rejected.stdout, '')
+      const invalidDocument = tryParseV4(malformedSource, {
+        sourceId: 'invalid-v4.wf',
+        languageVersion,
+      })
+      assert.equal(invalidDocument.ok, false)
+      assert.deepEqual(JSON.parse(v4Rejected.stderr), invalidDocument.diagnostics)
+      const diagnosticsFile = join(scratch, 'diagnostics.json')
+      const redirected = run('parse', invalidV4, ...flags, '--diagnostics', diagnosticsFile)
+      assert.equal(redirected.status, 2)
+      assert.equal(redirected.stdout, '')
+      assert.equal(redirected.stderr, '')
+      assert.deepEqual(
+        JSON.parse(readFileSync(diagnosticsFile, 'utf8')),
+        invalidDocument.diagnostics,
+      )
+      const successfulDiagnostics = join(scratch, 'successful-diagnostics.json')
+      const redirectedSuccess = run('parse', v4, ...flags, '--diagnostics', successfulDiagnostics)
+      assert.equal(redirectedSuccess.status, 0, redirectedSuccess.stderr)
+      assert.equal(redirectedSuccess.stdout, v4Parsed.stdout)
+      assert.deepEqual(JSON.parse(readFileSync(successfulDiagnostics, 'utf8')), [])
+      const duplicate = run('parse', v4, ...flags, '--diagnostics', diagnosticsFile)
+      assert.equal(duplicate.status, 1)
+      assert.equal(duplicate.stdout, '')
+      assert.deepEqual(
+        JSON.parse(readFileSync(diagnosticsFile, 'utf8')),
+        invalidDocument.diagnostics,
+      )
+      const summary = run('parse', v4, ...flags, '--format', 'summary')
+      assert.equal(summary.status, 0)
+      assert.equal(summary.stderr, '')
+      assert.match(summary.stdout, /Language: 4\.0\.0\nSchema: 1\.0\.0\nModules: 1\n/)
+      const unsupported = run('parse', v4, '--language-version', '5.0.0')
+      assert.equal(unsupported.status, 4, unsupported.stderr)
+      assert.equal(unsupported.stdout, '')
+      assert.equal(JSON.parse(unsupported.stderr)[0].code, 'WW_VERSION')
+      assert.equal(readFileSync(v4, 'utf8'), fixture.source)
+      assert.equal(readFileSync(invalidV4, 'utf8'), malformedSource)
+      writeFileSync(join(evidence, 'parsed-v4.json'), v4Parsed.stdout)
+      report.checks.push(
+        'parse explicit V4 from file and stdin, preserve source bytes, and emit Core AST or structured diagnostics',
+      )
     }
     if (feature === 'render' || feature === 'all') {
       const output = join(evidence, 'proof.html')
