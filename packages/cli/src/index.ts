@@ -5,6 +5,7 @@ import { whoamiCommand } from './commands/whoami.js'
 import { logoutCommand } from './commands/logout.js'
 import { renderCommand } from './commands/render.js'
 import { parseCommand, type ParseCommandOptions } from './commands/parse.js'
+import { formatCommand, type FormatCommandOptions } from './commands/format.js'
 import { validateCommand, type ValidateCommandOptions } from './commands/validate.js'
 import { listComponentsCommand } from './commands/list-components.js'
 import { analyzeCommand } from './commands/analyze.js'
@@ -98,6 +99,22 @@ program
       >,
     ) => {
       process.exitCode = await parseCommand({ file, ...opts })
+    },
+  )
+
+program
+  .command('format')
+  .argument('<file>', 'Path to a V4 .wf or .wireframe source file')
+  .option('--language-version <version>', 'Select the source language (default: 4.0.0)')
+  .option('--check', 'Compare canonical bytes without writing')
+  .option('--write', 'Atomically replace the selected source if its references can be preserved')
+  .description('Print canonical V4 source (local — no network)')
+  .action(
+    async (
+      file: string,
+      opts: Pick<FormatCommandOptions, 'languageVersion' | 'check' | 'write'>,
+    ) => {
+      process.exitCode = await formatCommand({ file, ...opts })
     },
   )
 

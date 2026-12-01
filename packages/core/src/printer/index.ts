@@ -63,4 +63,4 @@
 
 export { printWireframe, formatWireframeCode } from './print'
 
-export { printV4Module } from './v4-module'
+export { printV4Document, printV4Module } from './v4-module'
