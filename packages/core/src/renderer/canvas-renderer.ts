@@ -36,7 +36,7 @@ export interface PlacedPage {
 }
 
 /**
- * Compute each page's position on the canvas and the bounding canvas size.
+ * Compute each page's source position and the canvas extent, including the origin.
  *
  * Per-page mode:
  * - `Page.x` / `Page.y` set → placed at exactly those coordinates.
@@ -51,8 +51,15 @@ export function layoutCanvas(
   pages: PageNode[],
   gap: number = DEFAULT_GAP,
 ): { placed: PlacedPage[]; width: number; height: number } {
+  const { placed, width, height } = planCanvas(pages, gap)
+  return { placed, width, height }
+}
+
+function planCanvas(pages: PageNode[], gap: number) {
   const placed: PlacedPage[] = []
   let cursorX = 0
+  let minLeft = 0
+  let minTop = 0
   let maxRight = 0
   let maxBottom = 0
 
@@ -70,11 +77,13 @@ export function layoutCanvas(
       cursorX = x + width + gap
     }
 
+    minLeft = Math.min(minLeft, x)
+    minTop = Math.min(minTop, y)
     maxRight = Math.max(maxRight, x + width)
     maxBottom = Math.max(maxBottom, y + height)
   }
 
-  return { placed, width: maxRight, height: maxBottom }
+  return { placed, width: maxRight - minLeft, height: maxBottom - minTop, minLeft, minTop }
 }
 
 /**
@@ -82,7 +91,7 @@ export function layoutCanvas(
  *
  * Output: `<div class="wf-canvas" style="width:Wpx; height:Hpx; position:relative">`
  * containing one `<div class="wf-canvas-board">` per page, absolutely
- * positioned at the layout coordinates.
+ * positioned relative to the rendered canvas origin.
  */
 export function renderCanvas(
   doc: WireframeDocument,
@@ -108,7 +117,7 @@ export function renderCanvas(
     }
   }
 
-  const { placed, width, height } = layoutCanvas(pages, gap)
+  const { placed, width, height, minLeft, minTop } = planCanvas(pages, gap)
 
   // Each page is rendered in isolation, so its anchor page-index is seeded with
   // the page's true position in the document (pageIndexBase) to keep paths like
@@ -120,7 +129,7 @@ export function renderCanvas(
         type: 'Document',
         children: [p.page],
       })
-      return wrapBoard(pageHtml, p, prefix)
+      return wrapBoard(pageHtml, p, prefix, minLeft, minTop)
     })
     .join('\n')
 
@@ -130,9 +139,17 @@ export function renderCanvas(
   return { html, css, width, height }
 }
 
-function wrapBoard(pageHtml: string, placed: PlacedPage, prefix: string): string {
+function wrapBoard(
+  pageHtml: string,
+  placed: PlacedPage,
+  prefix: string,
+  minLeft: number,
+  minTop: number,
+): string {
   const { x, y, w, h, page } = placed
-  const positionStyle = `position: absolute; left: ${x}px; top: ${y}px; width: ${w}px; height: ${h}px;`
+  // Translate only the rendered surface. The public placement and data
+  // attributes still refer to the source coordinate system.
+  const positionStyle = `position: absolute; left: ${x - minLeft}px; top: ${y - minTop}px; width: ${w}px; height: ${h}px;`
   const titleAttr = page.title ? ` data-page-title="${escapeAttr(page.title)}"` : ''
   // Which variant this board draws. Two boards expanded from one page are
   // identical markup otherwise, so without this the sheet shows the same screen
