@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.0-beta.45
+
+### Patch Changes
+
+- Updated dependencies [[`c27161c`](https://github.com/wireweave/wireweave/commit/c27161c75c62c8ac1c5ae1993870b89423fe2657)]:
+  - @wireweave/core@4.0.0-beta.44
+
 ## 1.5.0-beta.44
 
 ### Patch Changes

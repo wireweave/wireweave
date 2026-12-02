@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.0.0-beta.44
+
+### Patch Changes
+
+- [#97](https://github.com/wireweave/wireweave/pull/97) [`c27161c`](https://github.com/wireweave/wireweave/commit/c27161c75c62c8ac1c5ae1993870b89423fe2657) Thanks [@Seungwoo321](https://github.com/Seungwoo321)! - Include boards at negative source coordinates in bounded Canvas and multi-page SVG output. Preserve the authored positions and native board dimensions while translating the rendered canvas inside its output frame.
+
 ## 4.0.0-beta.43
 
 ### Patch Changes
