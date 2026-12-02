@@ -57,13 +57,57 @@ function doctor() {
   const { version: cliVersion } = JSON.parse(
     readFileSync(join(root, 'packages/cli/package.json'), 'utf8'),
   )
-  for (const option of ['--version', '-V']) {
-    const version = execute([cli, option], join(root, 'packages/core'))
-    assert.equal(version.status, 0, version.stderr)
-    assert.equal(version.stdout, `${cliVersion}\n`, `CLI ${option} must match its package manifest`)
-    assert.equal(version.stderr, '')
+  const caller = join(root, 'packages/core')
+  const shortVersion = execute([cli, '-V'], caller)
+  assert.equal(shortVersion.status, 0, shortVersion.stderr)
+  assert.equal(shortVersion.stdout, `${cliVersion}\n`, 'CLI -V must match its package manifest')
+  assert.equal(shortVersion.stderr, '')
+
+  const detailed = execute([cli, '--version'], caller)
+  assert.equal(detailed.status, 0, detailed.stderr)
+  assert.equal(detailed.stderr, '')
+  const runtimeDigest = /^Runtime digest: (sha256:[0-9a-f]{64})$/mu.exec(detailed.stdout)?.[1]
+  assert.ok(runtimeDigest, 'CLI --version must report its runtime SHA-256 digest')
+  const { version: coreVersion } = JSON.parse(readFileSync(join(caller, 'package.json'), 'utf8'))
+  const schema = JSON.parse(readFileSync(join(root, 'docs/spec/schema.json'), 'utf8'))
+  const { languageVersion, schemaVersion } = schema.$defs.ParsedDocument.properties
+  const runtime = { executionScope: 'standard-1', digest: runtimeDigest }
+  assert.equal(
+    detailed.stdout,
+    [
+      `CLI: ${cliVersion}`,
+      `Core: ${coreVersion}`,
+      `Language: ${languageVersion.const}`,
+      `Schema: ${schemaVersion.const}`,
+      `Runtime profile: ${runtime.executionScope}`,
+      `Runtime digest: ${runtime.digest}`,
+      '',
+    ].join('\n'),
+  )
+  const help = execute([cli, '--help'], caller)
+  assert.equal(help.status, 0, help.stderr)
+  assert.equal(help.stderr, '')
+  assert.match(help.stdout, /-V\s+output the installed CLI version/u)
+  assert.match(help.stdout, /--version\s+output detailed toolchain versions/u)
+  assert.match(help.stdout, /^ {2}compile [^\n]+/mu)
+  assert.doesNotMatch(help.stdout, /^ {2}version(?:\s|$)/mu)
+  const unsupported = execute([cli, 'version', '--format', 'json'], caller)
+  assert.notEqual(unsupported.status, 0)
+  assert.equal(unsupported.stdout, '')
+  assert.match(unsupported.stderr, /unknown command 'version'/u)
+
+  return {
+    node: process.version,
+    cliVersion,
+    toolchainVersions: {
+      cliVersion,
+      coreVersion,
+      languageVersion: languageVersion.const,
+      schemaVersion: schemaVersion.const,
+      runtime,
+    },
+    freshness: freshness.stdout,
   }
-  return { node: process.version, cliVersion, freshness: freshness.stdout }
 }
 
 function verifyBundleCli(run, scratch, evidence, fixture) {
@@ -522,6 +566,14 @@ if (command === 'doctor') {
         artifact.manifest.htmlDigest,
         `sha256:${createHash('sha256').update(artifact.html).digest('hex')}`,
       )
+      const inlineRuntime = artifact.html.match(/<script>([^]*?)<\/script><\/body><\/html>$/u)?.[1]
+      assert.ok(inlineRuntime, 'A compiled app must contain its bundled runtime')
+      assert.deepEqual(report.toolchainVersions.runtime, {
+        executionScope: artifact.manifest.executionScope,
+        digest: `sha256:${createHash('sha256').update(inlineRuntime).digest('hex')}`,
+      })
+      assert.equal(report.toolchainVersions.runtime.digest, artifact.runtimeDigest)
+      report.checks.push('CLI toolchain report matches the compiled app runtime bytes')
       assert.equal(
         unwrap(compileApp(linked)).html,
         artifact.html,

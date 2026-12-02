@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module'
 import { Command, Option } from 'commander'
+import { getToolchainVersions } from '@wireweave/core/spec'
 import { loginCommand } from './commands/login.js'
 import { whoamiCommand } from './commands/whoami.js'
 import { logoutCommand } from './commands/logout.js'
@@ -20,6 +21,16 @@ function collectModuleSource(value: string, sources: string[]): string[] {
 }
 
 const { version } = createRequire(import.meta.url)('../package.json') as { version: string }
+const details = getToolchainVersions()
+const detailedVersion = [
+  `CLI: ${version}`,
+  `Core: ${details.coreVersion}`,
+  `Language: ${details.languageVersion}`,
+  `Schema: ${details.schemaVersion}`,
+  `Runtime profile: ${details.runtime.executionScope}`,
+  `Runtime digest: ${details.runtime.digest}`,
+].join('\n')
+
 const program = new Command()
 
 program
@@ -27,7 +38,8 @@ program
   .description(
     'Wireweave CLI — auth, parse, validate, render, analyze, diff, validate-ux, and export .wf files',
   )
-  .version(version)
+  .version(version, '-V', 'output the installed CLI version')
+  .version(detailedVersion, '--version', 'output detailed toolchain versions')
 
 program
   .command('login')
