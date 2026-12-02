@@ -192,8 +192,8 @@ ${html}
  * which allows CSS flexbox/grid layouts to work properly.
  *
  * Multi-page documents are auto-rendered as a bounded canvas, with the
- * SVG viewBox sized to the canvas bounding box. Single-page documents
- * keep their legacy single-page sizing.
+ * SVG viewBox sized to the canvas bounding box before padding. Single-page
+ * documents use their legacy single-page sizing before padding.
  *
  * @param document - Parsed wireframe document
  * @param options - SVG render options
@@ -241,17 +241,28 @@ export function renderToSvg(
   }
 
   const background = legacyOptions.background ?? '#ffffff'
+  const requestedPadding = legacyOptions.padding ?? 0
+  const padding =
+    requestedPadding > 0 && Number.isFinite(2 * requestedPadding) ? requestedPadding : 0
+  const inset = 2 * padding
+  // Auto-sized axes grow around the unchanged content. Explicit axes are
+  // the outer viewport, so their inset reduces the available content space.
+  const contentWidth =
+    padding && legacyOptions.width !== undefined ? Math.max(0, width - inset) : width
+  const contentHeight =
+    padding && legacyOptions.height !== undefined ? Math.max(0, height - inset) : height
+  if (legacyOptions.width === undefined) width += inset
+  if (legacyOptions.height === undefined) height += inset
 
   // Build SVG with foreignObject containing HTML+CSS
-  // Use same wrapper styles as renderToHtml for consistency
   const svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
      viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">
   <rect width="100%" height="100%" fill="${background}"/>
-  <foreignObject x="0" y="0" width="${width}" height="${height}">
+  <foreignObject x="${padding}" y="${padding}" width="${contentWidth}" height="${contentHeight}">
     <div xmlns="http://www.w3.org/1999/xhtml" style="
-      width: ${width}px;
-      height: ${height}px;
+      width: ${contentWidth}px;
+      height: ${contentHeight}px;
       overflow: hidden;
       display: flex;
       justify-content: center;

@@ -18304,9 +18304,9 @@ svg.wf-icon-xl { width: 32px; height: 32px; }
 exports[`Render Snapshots > SVG Snapshots > should respect padding option 1`] = `
 "<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
-     viewBox="0 0 1440 900" width="1440" height="900">
+     viewBox="0 0 1520 980" width="1520" height="980">
   <rect width="100%" height="100%" fill="#ffffff"/>
-  <foreignObject x="0" y="0" width="1440" height="900">
+  <foreignObject x="40" y="40" width="1440" height="900">
     <div xmlns="http://www.w3.org/1999/xhtml" style="
       width: 1440px;
       height: 900px;

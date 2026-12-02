@@ -256,7 +256,7 @@ describe('render(): page-count routing', () => {
   })
 })
 
-describe('renderToSvg(): multi-page sizing', () => {
+describe('renderToSvg(): legacy viewport sizing', () => {
   it('frames every mixed-size board while retaining its source coordinates', () => {
     const input = mixedNegative()
     const canvas = renderCanvas(input)
@@ -277,6 +277,35 @@ describe('renderToSvg(): multi-page sizing', () => {
     const r = renderToSvg(doc)
     expect(r.width).toBe(1280)
     expect(r.height).toBe(800)
+    expect(renderToSvg(doc, { padding: 0 })).toEqual(r)
+
+    const padded = renderToSvg(doc, { padding: 24 })
+    expect([padded.width, padded.height]).toEqual([1328, 848])
+    expect(padded.svg).toContain('viewBox="0 0 1328 848" width="1328" height="848"')
+    expect(padded.svg).toContain('<foreignObject x="24" y="24" width="1280" height="800">')
+  })
+
+  it('pads the full mixed-size canvas while keeping its internal placement', () => {
+    const doc = mixedNegative()
+    const canvas = renderCanvas(doc)
+    expect(renderToSvg(doc, { padding: 0 })).toEqual(renderToSvg(doc))
+
+    const { svg, width, height } = renderToSvg(doc, { padding: 24 })
+    expect([width, height]).toEqual([1788, 948])
+    expect(svg).toContain('viewBox="0 0 1788 948" width="1788" height="948"')
+    expect(svg).toContain('<foreignObject x="24" y="24" width="1740" height="900">')
+    expect(svg).toContain(canvas.html)
+  })
+
+  it('insets content within explicit viewport dimensions', () => {
+    const doc = sampleDoc(`page "A" viewport="320x240" { }`)
+    const result = renderToSvg(doc, { width: 400, height: 300, padding: 24 })
+    expect([result.width, result.height]).toEqual([400, 300])
+    expect(result.svg).toContain('<foreignObject x="24" y="24" width="352" height="252">')
+
+    const widthOnly = renderToSvg(doc, { width: 400, padding: 24 })
+    expect([widthOnly.width, widthOnly.height]).toEqual([400, 648])
+    expect(widthOnly.svg).toContain('<foreignObject x="24" y="24" width="352" height="600">')
   })
 
   it('multi-page → uses canvas bounding box for viewBox', () => {

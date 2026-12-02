@@ -93,7 +93,11 @@ export interface SvgRenderOptions {
   width?: number
   /** Height of the SVG viewport */
   height?: number
-  /** Padding around content */
+  /**
+   * Outer space in pixels on each side of the page or composed canvas. Defaults
+   * to zero. Automatic dimensions grow by twice the padding. Explicit viewport
+   * dimensions stay fixed and need enough room for the content and padding.
+   */
   padding?: number
   /** Scale factor */
   scale?: number
