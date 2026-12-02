@@ -19,6 +19,12 @@ const sampleDoc = (src: string): WireframeDocument => parse(src)
 /** The document's pages — `children` also holds reuse definitions. */
 const samplePages = (src: string): PageNode[] => documentPages(parse(src))
 
+const mixedNegative = () =>
+  sampleDoc(`
+    page "Portrait" at(-120, -80) viewport="390x844" { text "Portrait" }
+    page "Landscape" at(340, 100) viewport="1280x720" { text "Landscape" }
+  `)
+
 describe('grammar: page at(x, y)', () => {
   it('parses at(x, y) into Page.x / Page.y', () => {
     const doc = sampleDoc(`
@@ -89,6 +95,15 @@ describe('renderPage(): pure single-page primitive', () => {
 })
 
 describe('layoutCanvas(): coordinate resolution', () => {
+  it('includes the negative extent without changing the authored positions', () => {
+    const { placed, width, height } = layoutCanvas(documentPages(mixedNegative()))
+    expect(placed.map(({ x, y, w, h }) => [x, y, w, h])).toEqual([
+      [-120, -80, 390, 844],
+      [340, 100, 1280, 720],
+    ])
+    expect([width, height]).toEqual([1740, 900])
+  })
+
   it('respects explicit at() coordinates', () => {
     const doc = sampleDoc(`
       page "A" at(0, 0) viewport="1280x800" { }
@@ -242,6 +257,21 @@ describe('render(): page-count routing', () => {
 })
 
 describe('renderToSvg(): multi-page sizing', () => {
+  it('frames every mixed-size board while retaining its source coordinates', () => {
+    const input = mixedNegative()
+    const canvas = renderCanvas(input)
+    const output = renderToSvg(input)
+    expect([canvas.width, canvas.height]).toEqual([1740, 900])
+    expect(canvas.html).toContain('left: 0px; top: 0px; width: 390px; height: 844px;')
+    expect(canvas.html).toContain('data-page-x="-120" data-page-y="-80"')
+    expect(canvas.html).toContain('left: 460px; top: 180px; width: 1280px; height: 720px;')
+    expect(canvas.html).toContain('data-page-x="340" data-page-y="100"')
+    expect([output.width, output.height]).toEqual([1740, 900])
+    expect(output.svg).toContain('viewBox="0 0 1740 900" width="1740" height="900"')
+    expect(output.svg).toContain('<foreignObject x="0" y="0" width="1740" height="900">')
+    expect(output.svg).toContain(canvas.html)
+  })
+
   it('single page → uses page dimensions for viewBox', () => {
     const doc = sampleDoc(`page "A" viewport="1280x800" { }`)
     const r = renderToSvg(doc)
