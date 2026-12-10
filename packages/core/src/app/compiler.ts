@@ -3,6 +3,7 @@ import { renderSite as renderLegacySite } from '../renderer/site'
 import type { SiteOptions } from '../renderer/site'
 import { linkApp } from './linker'
 import { NATIVE_RUNTIME } from './native-runtime.generated'
+import { getAppRuntimeIdentity } from './runtime-metadata'
 import {
   getLinkedAppData,
   asObjects,
@@ -2770,6 +2771,7 @@ function compileAppV4(linked: LinkedApp): AppResult<AppArtifact> {
   const html = renderer.html()
   if (new TextEncoder().encode(html).byteLength > 64 * 1024 * 1024)
     return failed([diagnostic('WW_LIMIT', 'app.html-byte-limit', undefined, {}, 'compile')])
+  const runtime = getAppRuntimeIdentity()
   const artifact: AppArtifact = freeze({
     kind: 'AppArtifact',
     schemaVersion: '1.0.0',
@@ -2781,7 +2783,7 @@ function compileAppV4(linked: LinkedApp): AppResult<AppArtifact> {
     digest: digestV4(html),
     modelDigest: linked.digest,
     profileDigest: digestV4(jcs(data.bundle.profile)),
-    runtimeDigest: digestV4(NATIVE_RUNTIME),
+    runtimeDigest: runtime.digest,
     registryDigest: data.bundle.registry.digest,
     entry: data.bundle.entry,
     screenIndex: data.screens.map((screen) => ({
@@ -2806,8 +2808,8 @@ function compileAppV4(linked: LinkedApp): AppResult<AppArtifact> {
       profileDigest: digestV4(jcs(data.bundle.profile)),
       registryDigest: data.bundle.registry.digest,
       htmlDigest: digestV4(html),
-      runtimeDigest: digestV4(NATIVE_RUNTIME),
-      executionScope: 'standard-1',
+      runtimeDigest: runtime.digest,
+      executionScope: runtime.executionScope,
       assets: [...renderer.assets.values()].map(({ id, mediaType, digest, byteLength }) => ({
         id,
         mediaType,
