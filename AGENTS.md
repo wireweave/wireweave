@@ -4,7 +4,9 @@ Read [CLAUDE.md](CLAUDE.md) for owner boundaries, [README.md](README.md) for the
 
 ## Ownership and autonomy
 
-This public repository owns deterministic DSL parsing, rendering, analysis and local SDK/CLI/MCP surfaces. Product planning belongs to the Wireweave binding in agent-harness; Studio owns user experience, persistence, current permissions and actual host I/O. Fix a language defect here rather than reproducing a compiler inside either consumer. Studio must consume a published registry version through its own dependency contract; a source symlink is not release evidence.
+A developer should be able to diagnose and reproduce the same design with a library, editor, CLI or local MCP client. Keep parsing, linking, rendering and interaction semantics deterministic for the same inputs and versions. Fix shared meaning in Core. Keep file access, permissions, persistence and workflow decisions in the calling host.
+
+For a behavior change, pair a minimal valid input with a failing case and trace the diagnostic back to the original source. Check the affected adapters and an independent consumer. A successful parse does not establish runtime behavior. A source symlink does not establish registry compatibility.
 
 Target `develop` for Core V2 PRs. The publication policy in `scripts/release-registry.mjs` remains separate: develop carries Core 4 beta while main carries Core 3 stable. Never promote a major or bypass beta registry verification merely to align sibling checkouts. The `@wireweave/core/app` AppBundle API and legacy fragment/CLI facades are separate verification surfaces.
 
