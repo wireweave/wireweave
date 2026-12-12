@@ -4,7 +4,7 @@ Wireweave is a concise language for UI wireframes and observable behavior. The p
 
 The language 4.0.0 contract starts at [LANGUAGE](docs/spec/LANGUAGE.md), with [RUNTIME](docs/spec/RUNTIME.md) and [TOOLING](docs/spec/TOOLING.md). [Grammar](docs/spec/language.ebnf), [JSON Schema](docs/spec/schema.json) and [examples](docs/spec/examples.json) are canonical release inputs. Installed package conformance is tied to the toolchain manifest, not inferred from a documentation version.
 
-Core and deterministic tools run locally without an account or API key. The private agent harness owns scenario planning, context assembly, generation and repair policy. An external product-definition system is a separate integration; Wireweave is its dogfood binding. Hosted collaboration, account and billing contracts belong to their service/product owners.
+Core and deterministic tools run locally without an account or API key. Each consuming application decides how to plan scenarios, assemble context, generate designs and handle repairs. Use the public language and runtime contracts below to verify the resulting design locally. Hosted collaboration, account and billing contracts belong to their service/product owners.
 
 ## Packages
 
