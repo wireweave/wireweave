@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.0.0-beta.46
+
+### Patch Changes
+
+- [#95](https://github.com/wireweave/wireweave/pull/95) [`1657700`](https://github.com/wireweave/wireweave/commit/1657700e1de1dc75d0f0a5fc4864d8481886da5d) Thanks [@Seungwoo321](https://github.com/Seungwoo321)! - Report the installed CLI and Core versions, canonical language and schema versions, and the bundled app runtime profile and digest with `wireweave --version`. Use `wireweave -V` for the installed CLI version on one line.
+
 ## 4.0.0-beta.45
 
 ### Patch Changes

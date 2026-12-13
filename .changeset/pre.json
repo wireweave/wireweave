@@ -22,6 +22,7 @@
     "cli-explicit-v4-parse",
     "cli-installed-version",
     "cli-parse-locations",
+    "cli-toolchain-versions",
     "cli-v4-app-validate",
     "core-a11y-icons",
     "core-accessible-shell-gutters",
