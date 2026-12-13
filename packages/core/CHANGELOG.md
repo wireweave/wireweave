@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.0.0-beta.45
+
+### Patch Changes
+
+- [#103](https://github.com/wireweave/wireweave/pull/103) [`73ace51`](https://github.com/wireweave/wireweave/commit/73ace5168de34a83bb48788a458774fbb9fe5cbc) Thanks [@Seungwoo321](https://github.com/Seungwoo321)! - Fix cross-references in the bundled language and tooling documents and their public HTML pages.
+
 ## 4.0.0-beta.44
 
 ### Patch Changes
