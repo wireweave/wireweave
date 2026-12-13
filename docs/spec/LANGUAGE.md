@@ -10,6 +10,8 @@ Core is a deterministic language engine. People, scripts and agents use the same
 
 The language describes low-fidelity UI and its observable behavior. Brand styling is not its authority. Semantic control types, hierarchy, layout, states, focus, navigation, error handling and implementation obligations are preserved. A static fragment, executable app and implementation-ready project have different acceptance scopes.
 
+<a id="lexical-contract" name="lexical-contract"></a>
+
 ## 2. Lexical contract and canonical text
 
 Files use `.wf` or `.wireframe`; both denote the same UTF-8 language. One leading UTF-8 BOM is accepted and removed from canonical text. Invalid UTF-8 and lone Unicode surrogates are errors. String content is not Unicode-normalized. CRLF and CR outside strings normalize to LF. `//` and non-nesting `/* ... */` comments are accepted; an unterminated comment is an error.
@@ -158,6 +160,8 @@ Expression calls are closed: length(1 string/list), lower/upper/trim(1 string), 
 Handlers have stable id, event, optional guard, ordered operations and concurrency=drop|queue. Handler IDs and operation IDs occupy separate domains; operation IDs are unique across all handlers of their owner so a source binding needs no implicit handler qualifier. key is required only for keydown. enter/exit attach to page/layout only; submit attaches to form; input/change attach to value controls; other event/element incompatibilities error. An exit handler permits only executable set/reset/toggle/filter/sort/close operations; simulation, specified effects, navigation and event dispatch from exit are WW_EVENT errors. State initializers cannot reference mutable state or events. Outcome guards may read state but cannot mutate it. Multiple handlers for the same element/event/key are rejected; combine effects under one handler. Runtime ordering and every effect are defined in `contract:core/runtime`.
 
 Source shorthand `navigate=id` becomes one executable navigate operation with a resolved typed screen target. Explicit URLs use href or `{kind=url,url=...}`. `opens`/`toggles` become overlay operations. `action=back` and `action=close` map to navigateBack and close nearest overlay on an action control. `action=submit` is allowed only on button and normalizes to buttonType=submit plus its explicit or unique enclosing form ID; it creates no submit Effect. Native form submission dispatches the form handler after validation. Ambiguous/missing form and conflicting buttonType declarations error. Other action IDs are WW*REFERENCE errors; use an explicit typed on handler or specified operation. Handler names are not callable functions. Shorthand and typed on for the same event conflict. In a strict app, single-action shorthands require an explicit owner ID and receive handler ID `shorthand*<event>`and operation ID`primary\_<event>`; those IDs are scoped to that owner. They remain stable when unrelated nodes move. Equality guards `{state,equals}`normalize to typed eq;`effects` in a source handler normalize to operations with source-local IDs, executable class, after=[], onFailure=stop and obligationRefs=[]. Typed app handlers/operations use explicit IDs before acceptance; the shorthand-derived IDs above are the only implicit durable IDs.
+
+<a id="registry-source-mapping" name="registry-source-mapping"></a>
 
 ## 9. Registry, source mapping and canonical bytes
 
