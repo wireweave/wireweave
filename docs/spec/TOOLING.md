@@ -135,7 +135,7 @@ App asset admission is deterministic and fail-closed. Each declared asset must h
 
 The public root export `printV4Module(parsedDocument)` prints one explicit V4
 module parsed by this Core instance. It uses the canonical text rules in
-[LANGUAGE §2](LANGUAGE.md#2-lexical-contract-and-canonical-text) and rejects
+[LANGUAGE §2](LANGUAGE.md#lexical-contract) and rejects
 application envelopes, bare fragments, detached ASTs, and inspection-only
 component-use IDs. Use `parse(source, {languageVersion: '4.0.0'})` to obtain the
 document. Reparse the result to obtain its new source spans and module digest.
@@ -156,6 +156,8 @@ operations after shorthand normalization. It does not run a handler, prove
 reachability, or infer navigation from labels, ordinary hrefs or non-route
 effects. A detached or fabricated linked value is rejected.
 
+<a id="sdk-dispatch" name="sdk-dispatch"></a>
+
 ## 3. SDK dispatch and I/O admission
 
 `dispatch({schemaVersion,requestId,tool,input,execution,output})` has `execution=local|remote`. The default is local. Local dispatch calls the functions above in-process and cannot read credentials. Remote dispatch requires an explicit endpoint/account capability and source transmission grant. Generation calls use `contract:harness/protocol`, not an alternative parser or opaque hosted generation path.
@@ -165,6 +167,8 @@ A source input is either `{source,sourceId,languageVersion}` or `{bundle}`; pars
 Output mode is inline or file. File mode requires an allowed output root and filename; the host writes a temporary sibling, verifies bytes/digest, then atomically replaces the target subject to expected existing digest. Path traversal, symlink escape and unintended overwrite are errors. A storage receipt includes the committed path, digest and byte length. The parser/compiler never returns a file-written success merely because it produced a string. Stdout is not an output directory.
 
 Transport request IDs identify delivery; idempotency keys identify repeatable effects. Retrying a deterministic parse may recompute; retrying an output write with the same key/body returns the stored receipt and a different body conflicts. Tool errors preserve code/phase/source span across every adapter. Human summaries are derived views and never replace machine diagnostics.
+
+<a id="cli-contract" name="cli-contract"></a>
 
 ## 4. CLI
 

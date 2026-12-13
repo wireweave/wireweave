@@ -1,6 +1,6 @@
 # CLI V4 parse location sidecar
 
-This repository contract specifies the location sidecar named in [TOOLING §4](TOOLING.md#4-cli). Toolchain support requires a CLI that implements this contract.
+This repository contract specifies the location sidecar named in [TOOLING §4](TOOLING.md#cli-contract). Toolchain support requires a CLI that implements this contract.
 
 ## Command and destination
 
@@ -29,7 +29,7 @@ Version `1.0.0` has exactly the required fields below. Digests use the `sha256:`
 
 Each location entry has a unique `pointer` and the six integer fields `start`, `end`, `startLine`, `startColumn`, `endLine`, and `endColumn`. It may have the boolean `authoredId` when Core supplies that value. Each pointer identifies its object in the emitted AST under [RFC 6901](https://www.rfc-editor.org/rfc/rfc6901.html). Use the empty string for the document root, escape `~` and `/` in tokens, and use zero-based decimal indices for arrays. A pointer is valid for the AST with the recorded digest.
 
-Use the positions returned by public Core `getV4SourceSpan()` on the original parsed object before serialization. `start` and `end` are zero-based offsets in the original decoded UTF-16 string, with the end excluded. Line and column pairs are one-based. Preserve Core's coordinate values across BOM, CRLF, and supplementary characters. These positions follow [LANGUAGE §9](LANGUAGE.md#9-registry-source-mapping-and-canonical-bytes).
+Use the positions returned by public Core `getV4SourceSpan()` on the original parsed object before serialization. `start` and `end` are zero-based offsets in the original decoded UTF-16 string, with the end excluded. Line and column pairs are one-based. Preserve Core's coordinate values across BOM, CRLF, and supplementary characters. These positions follow [LANGUAGE §9](LANGUAGE.md#registry-source-mapping).
 
 Omit objects for which Core supplies no span, including synthetic values without source locations. A default value or primitive field receives no invented position or inherited parent span. An authored node with an inspection-only ID can still have a source span. Preserve `authoredId: false` for that entry. This parse projection contains no linked instances or expanded definition and invocation locations.
 
@@ -37,7 +37,7 @@ Encode the sidecar as UTF-8 [RFC 8785 JCS](https://www.rfc-editor.org/rfc/rfc878
 
 ## Admission and retries
 
-Before writing either file, check the input under its existing read boundary and each requested destination under its caller-selected output root. Apply [TOOLING §3](TOOLING.md#3-sdk-dispatch-and-io-admission) without expanding either boundary. The input file and both output destinations must be pairwise distinct, including aliases of the same filesystem object. For stdin, check the two destinations against each other. Reject escapes from an admitted output root and symlink destinations. An admission failure exits 1 with empty stdout and leaves both destinations untouched.
+Before writing either file, check the input under its existing read boundary and each requested destination under its caller-selected output root. Apply [TOOLING §3](TOOLING.md#sdk-dispatch) without expanding either boundary. The input file and both output destinations must be pairwise distinct, including aliases of the same filesystem object. For stdin, check the two destinations against each other. Reject escapes from an admitted output root and symlink destinations. An admission failure exits 1 with empty stdout and leaves both destinations untouched.
 
 After those checks, parse the input and complete operations in this order.
 

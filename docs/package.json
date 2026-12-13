@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vitepress dev --port 3304",
     "build:syntax": "node ../scripts/dist-freshness-gate.mjs --require-deps && node .vitepress/generate-tmlanguage.mjs",
-    "build": "pnpm build:syntax && vitepress build",
+    "build": "pnpm build:syntax && vitepress build && node ../scripts/verify-doc-fragments.mjs .vitepress/dist",
     "preview": "vitepress preview",
     "typecheck": "vue-tsc --noEmit",
     "lint": "eslint .",
